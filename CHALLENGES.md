@@ -494,3 +494,114 @@ Behavior confirmed against a running server: the 404 carries
 `Vary: x-alpine-request`; `PostDetail?status=success` renders the banner on
 cold *and* warm cache (previously only on a cache miss); `PostList?status=success`
 now renders it at all.
+
+---
+
+# Response to the code review of `9c06034f`
+
+All eight verified against the code. **Seven accepted, one needs correcting**,
+plus an adjacent gap the review did not list. **No code changed in this commit**
+— verdict only.
+
+## The two behavioral findings are correct, and both are mine
+
+### 1 — Error caching (accepted; worse than filed)
+
+`htmlResponse` has exactly three call sites, and **every one is an error**: the
+route-miss 404 (`Main.purs:81`), `failurePage` (`:142`), and `failureFragment`
+(`:149`). `htmlResponse` is therefore an error constructor exclusively, and W6
+gave all of it `private, max-age=10`. A transient 500 is now sticky in the
+browser for ten seconds — a visitor retrying after the upstream recovers still
+receives the cached failure. `htmlCacheControl` was applied uniformly without
+checking who its callers were.
+
+**Adjacent gap not in the review:** `notFound`, `methodNotAllowed` and
+`internalError` (`Server.purs:176-186`) carry **no** cache policy at all. Error
+caching is currently inconsistent three ways — HTML errors cached for ten
+seconds, plain-text errors unspecified. A fix confined to `htmlResponse` would
+leave that split standing.
+
+### 2 — Unknown-route fragments (accepted; a hole in my own W1 fix)
+
+Confirmed at `Main.purs:79-81`. The route miss answers with `renderErrorPage`
+before any fragment check, so an Alpine AJAX request to an unknown URL swaps a
+complete `<!DOCTYPE>` document into `#content`.
+
+This is exactly the W1 bug class. W1 fixed `handleFragment`, which only runs
+*after* a route parses successfully, so this path was never in its scope — the
+fix was narrower than the contract it claimed to restore. `isFragmentRequest`
+takes headers and query, both in scope at `handleGet`, and
+`renderErrorFragment lang Home` is available as the route-independent form, the
+same stand-in `renderErrorPage` already uses for its header.
+
+## Accepted
+
+**3 — W6 body shape.** ContractSpec asserts `renderErrorFragment` is not a
+document at unit level, but nothing proves end-to-end that the body which was
+cached and swapped is fragment-shaped. A distinct assertion, worth having.
+
+**4 — Dynamic cache keys.** Accepted, and pointedly: the comment on
+`dynamicCacheKey` asserts *"`Show Route` is injective over the sum type, so
+distinct routes cannot collide."* `Show Route` is hand-written rather than
+derived, so that is a claim with no check behind it — precisely the "prose
+without enforcement" this repository says to delete. A collision test over
+`allRoutes × allLangs` is cheap.
+
+**6 — FFI guidance conflict.** Confirmed. `docs/ffi-taming-guide.md:99` says
+*"Decode at the boundary, always"* and ADR-003 step 3 says the same, while
+`GUARANTEES.md` now carves a named exemption. Three documents, two positions.
+
+**7 — `alpine-contracts.md` overclaim.** Confirmed. It reads *"only
+`App.Alpine` may build them. Enforced by ContractSpec, which scans…"* — naming
+the mechanism but not its limit. The literal-scan caveat was added to GUARANTEES
+clause 12 and not propagated here: the same partial-pass mistake as the AND
+wording in the previous round.
+
+**8 — Ledger hygiene.** Fair. The response sections still restate the artifact
+measurement while announcing the dispute is dropped, which is having it both
+ways. The file also reads in confusing order, with newer reviews above older
+responses.
+
+## One correction
+
+**Finding 5 is right about RECONCILIATION and wrong about ADR-007.**
+
+```
+grep -n "max-age\|Cache-Control\|no-store" docs/adr/ADR-007-bun-serve.md
+(no matches)
+```
+
+ADR-007 has no stale cache text because it has *no* cache text. That is an
+omission — the ADR never records the policy W6 established — not staleness.
+
+RECONCILIATION genuinely is stale: line 303 marks W6 done, while the appendix
+three lines later still advises *"W3 first… its result determines whether W6 and
+the cache-header question are worth doing at all"* — ordering guidance for a
+decision already taken.
+
+The distinction matters because the remedies are opposite: ADR-007 needs the
+policy **added**; RECONCILIATION needs superseded prose **removed**.
+
+## Fix list
+
+| # | Item | Remedy |
+|---|---|---|
+| 1 | Error responses cached for 10s | `no-store` for errors, applied to the plain-text constructors too |
+| 2 | Route-miss fragments get a full document | Fragment check before the 404 in `handleGet` |
+| 3 | W6 body shape unasserted | Assert no `<!DOCTYPE>` and the swap target on the click response |
+| 4 | Cache-key injectivity unchecked | Test over `allRoutes × allLangs` |
+| 5 | ADR-007 omission / RECONCILIATION stale prose | Add the policy; delete the superseded ordering advice |
+| 6 | FFI guidance conflict | Point ADR-003 and the taming guide at the exemption |
+| 7 | `alpine-contracts.md` | Propagate the literal-scan caveat |
+| 8 | Ledger hygiene | Status header; drop the residual artifact restatement |
+
+Items 1 and 2 first: both are behavioral, and both were introduced or left open
+by the previous two commits rather than being pre-existing.
+
+## Note on the pattern
+
+Three consecutive rounds have found defects in the fix for the previous round's
+defects — W6's cache policy created the error-caching bug, and W1's fragment fix
+left the route-miss path uncovered. Both were narrower than the contract they
+claimed to restore. Worth recording as a property of how these fixes are being
+scoped, not just as individual findings.
