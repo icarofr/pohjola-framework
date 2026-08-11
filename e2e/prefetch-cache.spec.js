@@ -21,11 +21,13 @@ const TARGET = '/en/posts';
 test('HTML responses are private and carry no validators (W6)', async ({ request }) => {
   // Deterministic — no browser cache involved.
   //
-  // `private` is required because every HTML response embeds a per-request CSP
-  // nonce; a shared cache would replay one visitor's nonce to everyone else.
-  // There is deliberately no max-age and no validator: nothing claims the
-  // response is fresh, so the browser refetches rather than reusing a stale
-  // nonce. See App.Server.htmlCacheControl and RECONCILIATION.md W6.
+  // `private` because every HTML response embeds a per-request CSP nonce; a
+  // shared cache would replay one visitor's nonce to everyone else. `max-age`
+  // because without a freshness lifetime the response is explicit but never
+  // fresh, with no validator to revalidate against — so nothing is reused and
+  // the hover prefetch becomes pure overhead. No ETag/Last-Modified is emitted;
+  // the max-age is the whole freshness story.
+  // See App.Server.htmlCacheControl and RECONCILIATION.md "W6 outcome".
   for (const path of ['/en', '/en/about', '/en/posts', '/en/posts/1']) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
@@ -60,6 +62,37 @@ test('static assets DO carry validators (Bun routes:{dir} supplies them)', async
   expect(res.status()).toBe(200);
   const h = res.headers();
   expect(h['etag'] ?? h['last-modified']).toBeTruthy();
+});
+
+
+test('error responses are never stored', async ({ request }) => {
+  // A transient 502 cached for ten seconds would answer a retry from cache,
+  // which defeats the point of retrying. See App.Server.errorCacheControl.
+  const res = await request.get('/en/definitely-not-a-route');
+  expect(res.status()).toBe(404);
+  expect(res.headers()['cache-control']).toBe('no-store');
+});
+
+test('a fragment request for an unknown route gets a fragment, not a document', async ({ request }) => {
+  // The route-miss path runs before any Route exists, so it was never covered
+  // by the handleFragment fix — an AJAX request to an unknown URL used to swap
+  // a whole <!DOCTYPE> document into #content.
+  const res = await request.get('/en/definitely-not-a-route', {
+    headers: { 'x-alpine-request': 'true' },
+  });
+  expect(res.status()).toBe(404);
+  const body = await res.text();
+  expect(body).not.toContain('<!DOCTYPE');
+  expect(body).not.toContain('<html');
+  expect(body).toContain('id="content"');
+});
+
+test('a normal request for an unknown route still gets a full document', async ({ request }) => {
+  // The fragment fix must not degrade the ordinary 404.
+  const res = await request.get('/en/definitely-not-a-route');
+  const body = await res.text();
+  expect(body).toContain('<!DOCTYPE');
+  expect(body).toContain('<html');
 });
 
 test('the click is served from cache, not the network', async ({ page, context }) => {
@@ -151,4 +184,12 @@ test('the click is served from cache, not the network', async ({ page, context }
       'means a link is prefetching the route it already points at; see the ' +
       'navLink self-target guard in App.Alpine.'
   ).toBe(1);
+
+  // Cache provenance alone does not prove the body was the right SHAPE. A
+  // cached full document swapped into #content would satisfy every assertion
+  // above while nesting a whole document inside the page body.
+  const swapped = await page.locator('#content').innerHTML();
+  expect(swapped, 'the swapped body must not be a nested document').not.toContain('<!DOCTYPE');
+  expect(swapped, 'the swapped body must not be a nested document').not.toContain('<html');
+  expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });

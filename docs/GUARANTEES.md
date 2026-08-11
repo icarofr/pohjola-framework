@@ -49,6 +49,14 @@ yield string→string pairs (the `Headers` iterator by the Fetch standard,
 own guarantee and reject nothing. Missing keys are already handled: every read
 goes through `Map.lookup`, which returns `Maybe`.
 
+**Scope: the whole `JsRequest` record, not just those two fields.** `method`,
+`url`, `path`, `query`, `ip` and `body` are marshalled on the same terms — every
+one is a primitive produced by `Bun.serve` and none is decoded. Naming only
+headers and cookies would understate the trust actually placed in the runtime,
+in the direction that flatters the claim. The exemption is: *primitives and
+primitive maps produced by `Bun.serve` itself are trusted; everything else
+decodes.*
+
 The exemption covers **primitive maps of known shape, nothing else.** Anything
 carrying structure or coming from a third party still decodes: upstream JSON
 through Argonaut in `App.Data.Fetch`, form bodies through `App.Form`, DB rows

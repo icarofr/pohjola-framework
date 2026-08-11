@@ -1,5 +1,26 @@
 # Challenge ledger
 
+> **STATUS HEADER — read first.**
+>
+> This file is an append-only record of successive review rounds. **Sections
+> below are historical**: each was accurate when written and later sections
+> supersede earlier ones. Do not read any single section as current state.
+>
+> - **Current runtime state** — see `git log`; every fix commit names the
+>   findings it closes.
+> - **Current open items** — only those in the most recent response section.
+> - **Known internal contradictions**, kept deliberately rather than edited away
+>   so the record stays honest:
+>   - the top of this file cites HEAD `3b9f3714`, long superseded;
+>   - "E2E was not run" in an early section, later rounds report 40/40;
+>   - items marked open in early sections were fixed in later commits;
+>   - untracked-artifact counts differ per worktree (0 here, ~1,412 elsewhere)
+>     because that is worktree state, not a property of any revision — this was
+>     disputed across three rounds before being dropped as unresolvable.
+>
+> Consolidating this into a single current-state document is itself a tracked
+> item; until then, the status header is the reconciliation.
+
 ## Scope
 
 This ledger describes the code at HEAD `3b9f3714`. It records verified fixes and
@@ -652,3 +673,94 @@ defects — W6's cache policy created the error-caching bug, and W1's fragment f
 left the route-miss path uncovered. Both were narrower than the contract they
 claimed to restore. Worth recording as a property of how these fixes are being
 scoped, not just as individual findings.
+
+---
+
+# Response to the challenge-back at `371b5830`
+
+All five verified. **All accepted**, one of them a retraction of my own previous
+correction. Fixes are in this commit.
+
+## Retracting my "ADR-007 has no cache text" correction
+
+The previous round asserted, on the strength of a grep, that ADR-007 contained
+no stale cache text. That was wrong on both citations:
+
+- `ADR-007:80-85` read *"Still unresolved is whether the click can reuse
+  anything at all — that is the **cache-header question (W6)**"* and *"**Decide
+  cache headers on that evidence (W6)**, not by assumption."* W6 is decided.
+- `ADR-007:95` still said `handleFragment` answers a failed fragment request
+  with `renderErrorPage`, *"Tracked as W1"*. W1 shipped in `df7c1040`.
+- `RECONCILIATION.md:142-150` carried the same dead W1 text.
+
+**The method was the failure.** The grep was `max-age|Cache-Control|no-store` —
+the *remedy* strings expected, not the *topic*. The stale sentences say "cache-header
+question" and "Decide cache headers", which match none of them. A null result
+was then treated as proof of absence and used to correct a reviewer who was
+right.
+
+This is the fifth instance of one shape in this cycle: `?_frag=1` (reasoned
+about intent rather than reading the ADR), "hover prefetch is wasted" and
+`private`-alone (reasoned rather than measured), the unused import (trusted a
+cached build), and now this. Each substituted a cheap proxy for the actual
+check, and each produced a *confident* wrong answer rather than an uncertain
+one.
+
+**A sixth, found while fixing this round:** the stale comment in
+`e2e/prefetch-cache.spec.js` was listed as fixed in the previous commit message.
+It was not — the multi-part script meant to fix it aborted partway, and the
+claim was never re-verified. It is fixed here.
+
+## Accepted
+
+**#2 — dynamic-key coverage. The sharpest finding of the round, because it kills
+my own proposed remedy.** `allRoutes` deliberately excludes `PostDetail`, and
+`PostDetail` is the *only* route reaching `cachedDynamicPage`. The test proposed
+last round — over `allRoutes × allLangs` — would have exercised **none** of the
+keys that cache stores, while closing the finding on paper. A vacuous test is
+worse than no test: it converts an open gap into a false green.
+
+Fixed by removing the assumption rather than testing it. The key is now the
+`(Route, Lang)` tuple; `Ord Route` is derived, so distinct routes are distinct
+keys by construction and no encoding can collide. Tests cover `PostDetail` ids
+explicitly.
+
+**#1 — error caching.** `htmlResponse`'s three callers are all errors, so W6's
+`max-age=10` made a transient 5xx sticky for ten seconds. Errors now carry
+`no-store`, and so do `notFound`/`methodNotAllowed`/`internalError`, which
+previously carried no policy at all — error caching had been inconsistent three
+ways.
+
+**#3 — FFI scope.** Correct: the exemption named headers and cookies while the
+whole `JsRequest` record is trusted. Understating the trust in the direction
+that flatters the claim is the worse failure mode. Now scoped explicitly:
+*primitives and primitive maps produced by `Bun.serve` itself are trusted;
+everything else decodes.*
+
+**#4 and #5** were accepted in the previous round and tabled as fix items 7 and
+8; they were open because that round was verdict-only. Both are fixed here.
+
+Worth noting without deflecting: **re-reporting already-accepted items is itself
+an instance of the ledger-hygiene problem #5 identifies.** The agreed fix list
+was not visible from the open-findings sections, so items got rediscovered. The
+disorganisation had started generating work, which is why the status header now
+sits at the top of this file.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 1 | Errors cached for 10s | `no-store` on all four error constructors |
+| 2 | Route-miss fragments | Fragment check before the 404; `renderErrorFragment lang Home` |
+| 3 | W6 body shape unasserted | Asserts the swapped `#content` contains no nested document |
+| 4 | Cache-key injectivity | Typed `(Route, Lang)` key — assumption removed, not tested |
+| 5 | ADR-007 / RECONCILIATION stale text | Both corrected; ADR-007 also now records the policy |
+| 6 | FFI guidance conflict | ADR-003 and the taming guide point at the bounded exemption |
+| 6b | Exemption narrower than the trust | Scoped to the whole `Bun.serve` record |
+| 7 | `alpine-contracts.md` | Literal-scan caveat propagated |
+| 8 | Ledger hygiene | Status header naming every known internal contradiction |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 186/186, `make test/e2e` 43/43. Against a running server: the
+404 carries `no-store`; a fragment request for an unknown route returns a `<div>`
+rather than a document; successful pages keep `private, max-age=10`.

@@ -144,10 +144,12 @@ Nothing is broken. This is a naming ghost, not a missing feature — and
 mistaking it for a missing feature would produce a duplicate implementation of
 working behavior.
 
-**A separate, real bug surfaces here.** `handleFragment`'s error path returns a
-**full document** via `renderErrorPage`, so an Alpine AJAX fragment request
-that fails swaps an entire `<!DOCTYPE>` document into `#content`. This is a
-different code path from the streamed one. ADR-007's fragment-shaped-error
+**A separate, real bug surfaced here — since fixed (W1, `df7c1040`).**
+`handleFragment`'s error path returned a **full document** via
+`renderErrorPage`, so a failed Alpine AJAX fragment request swapped an entire
+`<!DOCTYPE>` document into `#content`. The route-miss 404 had the same defect
+and was missed by W1, because that path runs before any `Route` exists; it was
+fixed subsequently. ADR-007's fragment-shaped-error
 principle is right; it was simply never applied to this second path. Tracked as
 work item W1 below.
 
@@ -302,9 +304,9 @@ about — measure the system rather than reasoning about what its headers imply.
 | W5 | Closed `Flag` type, landing together with the ADR-000 amendment | D3 |
 | W6 | ~~`Vary` on streamed responses~~ — **done**, plus the cache policy it depended on. See "W6 outcome" below | D6, W3 |
 
-Suggested order: **W3 first.** It is measurement rather than change, and its
-result determines whether W6 and the cache-header question are worth doing at
-all.
+*(Superseded: W3 ran first as suggested, and W6 followed on its evidence. Both
+are done — see "W6 outcome" below. This ordering advice is kept only as a record
+of how the sequence was chosen.)*
 
 
 ---

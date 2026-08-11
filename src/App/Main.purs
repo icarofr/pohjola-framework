@@ -78,7 +78,25 @@ handleGet cfg cache nonce headers query path = case path of
   [ "sitemap.xml" ] -> pure $ Server.okText "application/xml" (renderSitemap cfg.baseUrl)
   _ -> case parseRoute path of
     Just { lang, route } -> handleRoute { cfg, cache, nonce, lang, route, headers, query }
-    Nothing -> pure $ Server.htmlResponse (renderErrorPage nonce (langFromPath path) 404) [ varyHeader ] 404
+    Nothing -> pure $ routeMiss404 nonce (isFragmentRequest headers query) (langFromPath path)
+
+-- | 404 for a path that parses to no route.
+-- |
+-- | Must honour the fragment contract even though there is no `Route` to build
+-- | from: an Alpine AJAX request to an unknown URL would otherwise be answered
+-- | with a complete `<!DOCTYPE>` document, which the client swaps into
+-- | `#content` — a whole document nested inside the page body.
+-- |
+-- | This is the same defect W1 fixed in `handleFragment`, in a path W1 never
+-- | reached: `handleFragment` only runs after a route parses successfully, so
+-- | the fix was narrower than the contract it restored. `Home` stands in for
+-- | the missing route, exactly as `renderErrorPage` already does for its header.
+routeMiss404 :: String -> Boolean -> Lang -> Server.Response
+routeMiss404 nonce wantsFragment lang =
+  if wantsFragment then
+    Server.htmlResponse (renderErrorFragment lang Home 404) [ varyHeader ] 404
+  else
+    Server.htmlResponse (renderErrorPage nonce lang 404) [ varyHeader ] 404
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
 -- | wins when it carries a language prefix; unknown/prefixless paths fall
@@ -218,13 +236,15 @@ cachedDynamicPage ctx = do
     Nothing -> renderThen ctx \html ->
       liftEffect $ insertDynamic ctx.cache.dynamic key html defaultTtlMs
 
--- | Dynamic-cache key, derived from `Show Route` rather than hand-built per
--- | feature. The previous inline `"post:" <> show id <> ":" <> show lang` was
--- | correct but unenforced — a second dynamic route could pick a colliding
--- | prefix and serve one route's HTML for another. `Show Route` is injective
--- | over the sum type, so distinct routes cannot collide.
-dynamicCacheKey :: RequestCtx -> String
-dynamicCacheKey ctx = show ctx.route <> ":" <> show ctx.lang
+-- | Dynamic-cache key: the `(Route, Lang)` pair itself.
+-- |
+-- | Previously a rendered string (`show route <> ":" <> show lang`), which
+-- | rested on `Show Route` being injective — a hand-written instance with
+-- | nothing enforcing it. The tuple removes that assumption rather than
+-- | testing it: `Ord Route` is derived, so distinct routes are distinct keys
+-- | by construction and no encoding can collide.
+dynamicCacheKey :: RequestCtx -> Tuple Route Lang
+dynamicCacheKey ctx = Tuple ctx.route ctx.lang
 
 -- | Render fresh, cache nothing.
 freshPage :: RequestCtx -> Aff Server.Response

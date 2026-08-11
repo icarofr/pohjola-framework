@@ -96,8 +96,14 @@ Bun-native task will fail it.
 - Keep app logic on the PS side. The `.js` file calls library functions and
   returns primitives or plain objects — branching about app behaviour means
   the boundary is in the wrong place.
-- Decode at the boundary, always. TS types do not exist at runtime; a typed
+- Decode at the boundary, with one named exception. TS types do not exist at runtime; a typed
   TS library still returns untyped JS to PureScript. Decode anyway.
+
+  The exception is primitives and primitive maps produced by the *runtime
+  itself* (`Bun.serve`'s request record), where a decoder would restate the
+  runtime's own guarantee and reject nothing. That exemption is named and
+  bounded in `docs/GUARANTEES.md` § "FFI marshalling" — it does not extend to
+  library output, upstream JSON, form bodies, or DB rows, all of which decode.
 - Use Promise/Aff boundaries for async. Passing callbacks into JS couples
   lifecycle to the JS side — return a Promise and bridge with `Aff`.
 - One interface, one module. Dispatch inside the binding or pick one runtime

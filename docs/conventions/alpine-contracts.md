@@ -3,9 +3,12 @@
 Alpine attributes are typed constructors in `App.Alpine`. Two distinct rules,
 with two different enforcement mechanisms — worth keeping straight:
 
-- **Attribute names** — only `App.Alpine` may build them. Enforced by
+- **Attribute names** — should only be built inside `App.Alpine`. Enforced by
   ContractSpec, which scans `src/` for `attr "x-"`, `attr "@"`, `attr ":"`,
-  and `flag "x-"` outside that module.
+  and `flag "x-"` outside that module. **This is a literal-text scan and it has
+  a limit:** a non-literal construction such as `let k = "@click" in attr k …`
+  evades it, because `App.Html.attr` is exported unrestricted. Treat it as a
+  guard against accident, not against intent.
 - **Expression payloads and identifiers** — cannot be written by hand at all.
   Enforced by the compiler: handlers take `Expr` (abstract, constructor not
   exported) and builders take `Flag` (a closed sum type). A string literal in

@@ -77,13 +77,18 @@ prefetch when the link's target is the route already shown, and every nav-shaped
 link (header nav, footer nav, logo) now uses it. Re-measured, a click costs one
 request. The hover prefetch remains, and is served from the prefetch cache.
 
-Still unresolved is whether the click can reuse anything at all — that is the
-cache-header question (W6), now a smaller problem than when it was filed.
+**Resolved (W6).** Nonce-bearing HTML responses carry
+`Cache-Control: private, max-age=10`; error responses carry `no-store`.
+`private` because each response embeds a per-request CSP nonce and a shared
+cache would replay one visitor's nonce to everyone else; the `max-age` is what
+makes the response reusable by the visitor's own browser, so the click is now
+served from cache rather than the network. Errors are excluded because a
+transient 5xx must never be answered from cache on retry.
 
-Full measurement in `RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js`
-pins this behavior so it cannot change silently. Decide cache headers on that
-evidence (W6), not by assumption — reasoning from headers alone predicted the
-opposite of what the browser does.
+That policy was arrived at by measurement, not reasoning: `private` alone made
+things worse (explicit but never fresh, nothing to revalidate against, so
+nothing reused). Full measurement in `RECONCILIATION.md` "W6 outcome";
+`e2e/prefetch-cache.spec.js` pins the behavior so it cannot change silently.
 
 ### Risks:
 - **FFI Surface**: New security-critical code in the FFI layer. Mitigated by keeping the FFI minimal and subject to the `make gate` allowlist.
@@ -91,7 +96,7 @@ opposite of what the browser does.
 
   *Amended:* this originally named a function `renderErrorFragment`, which has never existed in the repository. The behavior it describes is real and works; only the name was wrong. Anyone reading the original text would reasonably conclude the mitigation was missing and build a duplicate.
 
-  **The principle is not applied everywhere it should be.** `App.Main.handleFragment` answers a failed Alpine AJAX fragment request with `renderErrorPage` — a complete `<!DOCTYPE>` document — which the client then swaps into `#content`. Fragment requests deserve fragment-shaped errors on that path too. Tracked as W1 in `RECONCILIATION.md`.
+  **Now applied on every path.** `App.Main.handleFragment` answers a failed Alpine AJAX fragment request with `renderErrorFragment` (W1, `df7c1040`), and the route-miss 404 does the same when a fragment is requested — that path runs before any `Route` exists, so W1 did not originally reach it. A fragment request is never answered with a full document.
 - **API Stability**: `Bun.serve` is more volatile than `node:http`. Mitigated by the thin FFI wrapper.
 
 ## Elysia Lessons Adopted

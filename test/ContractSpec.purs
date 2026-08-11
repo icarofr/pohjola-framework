@@ -18,7 +18,7 @@ import App.Layout.Page (renderErrorFragment, renderErrorPage, renderPage, render
 import App.Main (pageRenderer)
 import App.Server (Response, cspWithNonce, fileResponse, htmlResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Html (render)
-import Data.Array (concat, filter, find, length, mapMaybe, uncons)
+import Data.Array (concat, filter, find, length, mapMaybe, nub, uncons)
 import Data.Char (toCharCode)
 import Data.Content (services)
 import Data.Either (Either(..))
@@ -402,18 +402,55 @@ spec = do
       full `StrAssert.shouldContain` "<!DOCTYPE"
       full `StrAssert.shouldContain` "<html"
 
+  describe "error responses are never stored" do
+    -- htmlCacheControl's max-age exists so a hover prefetch can be reused by
+    -- the click. On an error that is exactly wrong: a transient 502 would stick
+    -- in the browser for ten seconds, so a retry after the upstream recovered
+    -- would still be answered from cache. Errors are the one class where
+    -- staleness is never acceptable — retrying exists to get a different answer.
+    it "every HTML error response is no-store" do
+      for_ [ 404, 500, 502 ] \status ->
+        cacheControl (htmlResponse "<p>x</p>" [] status) `shouldEqual` Just "no-store"
+    it "the plain-text error constructors are no-store too" do
+      -- These previously carried no cache policy at all, so error caching was
+      -- inconsistent three ways.
+      for_ [ notFound, methodNotAllowed, internalError ] \r ->
+        cacheControl r `shouldEqual` Just "no-store"
+    it "successful pages keep the reusable policy" do
+      -- The error rule must not leak into the success path, which is what makes
+      -- the click cache hit possible at all.
+      cacheControl (okWith [] "<p>x</p>") `shouldEqual` Just "private, max-age=10"
+
+  describe "dynamic cache keys cannot collide" do
+    -- The key was a rendered string resting on Show Route being injective — a
+    -- hand-written instance with nothing enforcing it. It is now the (Route,
+    -- Lang) pair, so Ord Route (derived) makes distinct routes distinct keys.
+    -- Note allRoutes deliberately EXCLUDES PostDetail, which is the only route
+    -- that reaches the dynamic cache — so a test over allRoutes alone would
+    -- exercise none of the keys this cache actually stores.
+    it "distinct (route, lang) pairs are distinct keys, including PostDetail" do
+      let
+        detailRoutes = [ PostDetail 1, PostDetail 2, PostDetail 42 ]
+        pairs = do
+          route <- allRoutes <> detailRoutes
+          lang <- allLangs
+          pure (Tuple route lang)
+      length (nub pairs) `shouldEqual` length pairs
+    it "PostDetail ids do not alias each other" do
+      (Tuple (PostDetail 1) En == Tuple (PostDetail 2) En) `shouldEqual` false
+
   describe "nonce-bearing HTML is never shared-cached (W6)" do
     -- Every HTML response embeds a per-request CSP nonce. A shared cache
     -- storing one would replay a single visitor's nonce to everyone else,
     -- leaving CSP structurally intact but hollow. `private` is the guard.
     it "okWith carries Cache-Control: private" do
       cacheControl (okWith [] "<p>x</p>") `shouldEqual` Just "private, max-age=10"
-    it "htmlResponse carries Cache-Control: private" do
-      cacheControl (htmlResponse "<p>x</p>" [] 500) `shouldEqual` Just "private, max-age=10"
-    it "no HTML response is publicly cacheable" do
+    it "no successful HTML response is publicly cacheable" do
       -- The exact string is pinned above; this guards the property that matters
-      -- even if the max-age is later tuned.
-      for_ [ ok "<p>x</p>", okWith [] "<p>x</p>", htmlResponse "<p>x</p>" [] 404 ] \r ->
+      -- even if the max-age is later tuned. htmlResponse is excluded because
+      -- every one of its callers is an error — see "error responses are never
+      -- stored", which pins no-store for those.
+      for_ [ ok "<p>x</p>", okWith [] "<p>x</p>" ] \r ->
         (cacheControl r >>= CodeUnits.stripPrefix (Pattern "private")) `shouldNotEqual` Nothing
     it "robots.txt and sitemap.xml are NOT marked private" do
       -- okText serves nonce-free public documents; marking them private would

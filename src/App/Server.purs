@@ -165,25 +165,40 @@ okText :: String -> String -> Response
 okText contentType body =
   { status: 200, headers: securityHeaders <> [ Tuple "Content-Type" contentType ], body: StringBody body }
 
+-- | Cache policy for error responses: never store them.
+-- |
+-- | `htmlCacheControl`'s `max-age` exists so a hover prefetch can be reused by
+-- | the click. Applied to an error that is exactly wrong: a transient 502 or
+-- | 500 would stick in the visitor's browser for ten seconds, so a retry after
+-- | the upstream recovered would still be answered from cache. Errors are the
+-- | one response class where staleness is never acceptable, because the whole
+-- | point of retrying is to get a different answer.
+errorCacheControl :: Tuple String String
+errorCacheControl = Tuple "Cache-Control" "no-store"
+
 -- | HTML response with custom status and extra headers.
+-- |
+-- | Every caller is an error path (`App.Main.failurePage`, `failureFragment`,
+-- | and the route-miss 404), so this carries `no-store` rather than the
+-- | reusable policy used for successful pages.
 htmlResponse :: String -> Array (Tuple String String) -> Int -> Response
 htmlResponse body extraHeaders status =
   { status
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", htmlCacheControl ] <> extraHeaders
+  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", errorCacheControl ] <> extraHeaders
   , body: StringBody body
   }
 
 notFound :: Response
 notFound =
-  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ], body: StringBody "Not Found" }
+  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Not Found" }
 
 methodNotAllowed :: Response
 methodNotAllowed =
-  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ], body: StringBody "Method Not Allowed" }
+  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Method Not Allowed" }
 
 internalError :: Response
 internalError =
-  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ], body: StringBody "Internal Server Error" }
+  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Internal Server Error" }
 
 redirect :: Int -> String -> Response
 redirect status location = redirectVary status location []
