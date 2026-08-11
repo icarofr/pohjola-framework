@@ -14,7 +14,7 @@ import App.Alpine (contentTarget, spaLink)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
-import App.Layout.Page (renderPage, renderShellOpen, renderShellClose, renderPrefetch)
+import App.Layout.Page (renderErrorFragment, renderErrorPage, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
 import App.Main (pageRenderer)
 import App.Server (Response, cspWithNonce, fileResponse, htmlResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Html (render)
@@ -339,6 +339,30 @@ spec = do
     it "nav links carry x-target.push pointing at contentTarget" do
       html <- renderStaticPage Home En
       html `StrAssert.shouldContain` "x-target.push=\"content\""
+
+  describe "fragment responses are fragment-shaped" do
+    -- A fragment response is swapped into #content by Alpine AJAX. If an error
+    -- path answers with a full document, the client nests a complete
+    -- <!DOCTYPE> document inside the page body. ADR-007 states this principle
+    -- for the streaming path; it was never applied to the AJAX error path.
+    it "the error fragment is not a full document" do
+      for_ allLangs \lang -> do
+        let frag = renderErrorFragment lang Home 500
+        frag `StrAssert.shouldNotContain` "<!DOCTYPE"
+        frag `StrAssert.shouldNotContain` "<html"
+        frag `StrAssert.shouldNotContain` "<body"
+    it "the error fragment carries the swap target so Alpine can replace it" do
+      let frag = renderErrorFragment En Home 404
+      frag `StrAssert.shouldContain` ("id=\"" <> contentTarget <> "\"")
+    it "the error fragment shows the status and localized message" do
+      let frag = renderErrorFragment En Home 404
+      frag `StrAssert.shouldContain` "404"
+      frag `StrAssert.shouldContain` (dict En).common.error404
+    it "the full error page remains a complete document" do
+      -- The non-fragment path must NOT be changed by the above.
+      let full = renderErrorPage "nonce123" En 500
+      full `StrAssert.shouldContain` "<!DOCTYPE"
+      full `StrAssert.shouldContain` "<html"
 
   describe "Alpine seam — typed constructors" do
     it "no raw Alpine attribute strings outside App.Alpine" do

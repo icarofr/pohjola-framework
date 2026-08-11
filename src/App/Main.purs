@@ -20,7 +20,7 @@ import App.Features.Home.Page as Home
 import App.Features.Legal.Page as Legal
 import App.Features.Posts.Page as Posts
 import App.Html (Html)
-import App.Layout.Page (renderErrorPage, renderFragment, renderPage, renderShellClose, renderShellOpen)
+import App.Layout.Page (renderErrorFragment, renderErrorPage, renderFragment, renderPage, renderShellClose, renderShellOpen)
 import App.Logger as Log
 import App.RateLimit (RateLimiter, RateLimitVerdict(..), checkRateLimit, mkRateLimiter)
 import App.Server as Server
@@ -107,7 +107,7 @@ pageRenderer cfg route lang = case route of
 handleRoute :: Config -> PageCache -> String -> Lang -> Route -> Map String String -> Map String String -> Aff Server.Response
 handleRoute cfg cache nonce lang route headers query =
   if isFragmentRequest headers query then
-    handleFragment cfg nonce lang route
+    handleFragment cfg lang route
   else
     let
       varyHeader = Tuple "Vary" alpineRequestHeader
@@ -131,13 +131,21 @@ handleRoute cfg cache nonce lang route headers query =
                   pure $ Server.okWith [ varyHeader ] $ renderPage cfg.baseUrl nonce lang route status html
         _ -> handleStatic cfg cache nonce lang route query
 
-handleFragment :: Config -> String -> Lang -> Route -> Aff Server.Response
-handleFragment cfg nonce lang route = do
+-- | Alpine AJAX fragment. Note the error path answers with a *fragment*, not a
+-- | full document: the client swaps this response into `#content`, so a
+-- | `renderErrorPage` here would nest a complete `<!DOCTYPE>` document inside
+-- | the page body. See ADR-007 (streaming errors) — the same principle, applied
+-- | to the path that lacked it.
+handleFragment :: Config -> Lang -> Route -> Aff Server.Response
+handleFragment cfg lang route = do
   result <- pageRenderer cfg route lang
   case result of
     Left err -> do
       liftEffect $ Log.logErr "page-render-failed" [ Tuple "path" (routeUrl lang route), Tuple "error" (show err) ]
-      pure $ Server.htmlResponse (renderErrorPage nonce lang (errorStatus err)) [] (errorStatus err)
+      pure $ Server.htmlResponse
+        (renderErrorFragment lang route (errorStatus err))
+        [ Tuple "Vary" alpineRequestHeader ]
+        (errorStatus err)
     Right html ->
       pure $ Server.okWith [ Tuple "Vary" alpineRequestHeader ] $ renderFragment lang route html
 
