@@ -4,13 +4,6 @@ Charles Scalfani
 
 Nov 20, 2019
 
-> **Capture note.** Source: Medium (canonical URL not recorded at capture time —
-> re-capture to fill in). Body text is a verbatim text extraction. Non-text
-> content did **not** survive: the article's images and code gists are missing,
-> and three passages below refer to content that is no longer present. Those
-> points are marked inline. Filling them requires re-capturing from the source
-> page; they never existed as text in this file.
-
 The biggest problem with Elm isn’t that the language lacks higher level
 abstractions like many Haskellers complain. Or that the language keeps
 removing advanced features in favor of the beginner experience.
@@ -88,9 +81,6 @@ allowed to use one specific, small hammer.
 As your program grows in complexity, you find yourself creating modules or
 actually sets of modules that contain the following files:
 
-> *[Figure omitted in capture: the image listing the per-module file set. The
-> sentence above refers to it, which is why the paragraph reads as unfinished.]*
-
 The bigger the application, the more of these there will be. In our application
 we have about 50.
 
@@ -121,9 +111,6 @@ handle the response of the previous call and then make your next call. You
 repeat this until you’ve received everything you need to finally render the
 page.
 
-> *[Code gist omitted in capture: the serial-fetch example. The two paragraphs
-> below discuss it directly.]*
-
 Here, we squirrel away the data retrieved each time we get the results from
 the previous call until we have all of the data we need to finally render the
 page.
@@ -135,9 +122,6 @@ State Management in the Serial case.
 
 If we make requests in parallel, we need to handle responses as they come in
 asynchronously and in no particular order.
-
-> *[Code gist omitted in capture: the parallel-fetch example. The `data2` /
-> `data3` reference below points into it.]*
 
 Notice how we have to painstakingly check the results of all the other calls
 each time, an error prone process for sure. No help from the compiler here if

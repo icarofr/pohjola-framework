@@ -10,10 +10,6 @@ Charles Scalfani
 
 Apr 29, 2026
 
-> **Capture note.** Source: Medium (canonical URL not recorded at capture time —
-> re-capture to fill in). Body text and all PureScript code blocks appear
-> complete; no omissions identified.
-
 I wrote a book about Functional Programming. A very long book.
 
 And if I’m being honest, the AI tools we have today have changed how I think
