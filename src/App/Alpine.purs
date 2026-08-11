@@ -37,6 +37,7 @@ module App.Alpine
   ( contentTarget
   , alpineRequestHeader
   , spaLink
+  , navLink
   , Flag(..)
   , flagName
   , Expr
@@ -249,5 +250,32 @@ spaLink lang route extraAttrs children =
       , xTargetPush contentTarget
       , prefetchHover
       ] <> extraAttrs
+    )
+    children
+
+-- | Navigation link that knows whether it points at the page already shown.
+-- |
+-- | Identical to `spaLink` except that hover prefetch is omitted when
+-- | `target == current`. That case is not hypothetical: after an AJAX swap the
+-- | header re-renders, the new link for the *current* route lands under the
+-- | user's stationary cursor, `mouseenter` fires again, and `prefetchHover`
+-- | fetches the page already on screen. Measured at one wholly redundant
+-- | request per navigation (see `e2e/prefetch-cache.spec.js`).
+-- |
+-- | Use this for any link rendered from a list of routes — header and footer
+-- | nav — since those are the only places a link can target the current page.
+-- | `spaLink` remains correct for links that structurally cannot self-target
+-- | (a post card, a back-link, a CTA).
+-- |
+-- | The record argument is deliberate: two adjacent `Route` positionals would
+-- | silently invert this behavior if swapped, and the compiler could not tell.
+navLink :: { lang :: Lang, current :: Route, target :: Route } -> Array Attr -> Array Html -> Html
+navLink { lang, current, target } extraAttrs children =
+  el "a"
+    ( [ href (routeUrl lang target)
+      , xTargetPush contentTarget
+      ]
+        <> (if target == current then [] else [ prefetchHover ])
+        <> extraAttrs
     )
     children

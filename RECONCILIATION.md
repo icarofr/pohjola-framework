@@ -254,14 +254,28 @@ under the stationary cursor, `mouseenter` fires again, and `prefetchHover`
 fetches **the route the user has just navigated to**. Every navigation pays one
 wholly redundant request for the page already on screen.
 
-**Proposed fix (not implemented):** `spaLink` already receives the target route,
-and `Header.render` already receives the current route. Omitting `prefetchHover`
-when the link points at the active route removes the redundant fetch without
-touching the caching question at all. Worth doing before W6, since it shrinks
-the problem W6 is meant to solve.
+**Fixed.** `App.Alpine.navLink` omits hover prefetch when `target == current`.
+It takes a record (`{ lang, current, target }`) rather than two adjacent
+`Route` positionals, which would silently invert the behavior if swapped with
+nothing to catch it. `spaLink` is unchanged and stays correct for links that
+structurally cannot self-target — a post card, a back-link, a CTA.
 
-`e2e/prefetch-cache.spec.js` pins the click cost at >= 2 requests, so if this is
-fixed the test fails and this document has to be updated — deliberately.
+Applied everywhere a link is rendered from a route that could equal the current
+one: header nav (desktop + mobile), footer nav, and the header logo. The logo
+was missed on the first pass and caught by the new ContractSpec assertion — on
+the home page it points at `Home`, so it self-prefetched. `Footer.render` now
+takes the current route in order to make the comparison.
+
+Re-measured in Chromium after the fix:
+
+| | before | after |
+|---|---|---|
+| total requests for the target route | 4 | **3** |
+| during the click phase | 2 | **1** |
+
+`e2e/prefetch-cache.spec.js` now asserts the click costs exactly one request, so
+a regression fails the suite rather than quietly costing a request per
+navigation.
 
 This still outranks every item in `CHALLENGES.md` — a navigation optimisation
 that accelerates the hover but not the click, while issuing two requests per

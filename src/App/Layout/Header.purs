@@ -1,14 +1,16 @@
 -- | Header — navigation, language toggle, dark mode toggle, mobile menu
 -- |
--- | SPA navigation links use `spaLink` from App.Alpine (`x-target.push`).
--- | Language toggle links are PLAIN anchors — never spaLink: switching
+-- | SPA navigation links use `navLink` from App.Alpine — `x-target.push` plus
+-- | hover prefetch, except when the link points at the route already shown
+-- | (prefetching the current page is a redundant request; see App.Alpine).
+-- | Language toggle links are PLAIN anchors — never a nav link: switching
 -- | language changes <html lang> and all head metadata, which the AJAX
 -- | fragment swap cannot do. The browser must full-reload.
 module App.Layout.Header where
 
 import Prelude
 
-import App.Alpine (Flag(..), ariaExpandedFlag, onClick, onClickOutside, onKeydownEscapeWindow, setFlag, spaLink, themeToggle, toggleFlag, xCloak, xDataFlag, xShowFlag, xShowNotFlag, xSync)
+import App.Alpine (Flag(..), ariaExpandedFlag, navLink, onClick, onClickOutside, onKeydownEscapeWindow, setFlag, themeToggle, toggleFlag, xCloak, xDataFlag, xShowFlag, xShowNotFlag, xSync)
 import App.Html (Attr, Html, ariaLabel, attr, class_, el, href, id_, text)
 import Data.Foldable (foldMap)
 import Data.I18n (Lang(..), dict, langTag)
@@ -31,7 +33,7 @@ render lang currentRoute =
           ]
           [ el "div" [ class_ "flex items-center justify-between h-16" ]
               [ -- Logo
-                spaLink lang Home
+                navLink { lang, current: currentRoute, target: Home }
                   [ class_ "font-display text-xl font-bold text-slate-900 dark:text-white" ]
                   [ text d.common.siteTitle ]
               -- Desktop nav
@@ -174,7 +176,7 @@ renderNavItem lang currentRoute item =
       if item.route == currentRoute then "text-blue-600 dark:text-blue-400"
       else "text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
   in
-    spaLink lang item.route
+    navLink { lang, current: currentRoute, target: item.route }
       [ class_ ("text-sm font-medium transition-colors " <> activeClass) ]
       [ text item.label ]
 
@@ -185,7 +187,7 @@ renderMobileNavItem lang currentRoute item =
       if item.route == currentRoute then "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
       else "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
   in
-    spaLink lang item.route
+    navLink { lang, current: currentRoute, target: item.route }
       [ class_ ("block px-3 py-2 text-base font-medium rounded-md " <> activeClass) ]
       [ text item.label ]
 
@@ -234,7 +236,7 @@ renderDarkToggle lang =
     ]
 
 -- | Language switch link — a PLAIN anchor (real href, full reload), NOT
--- | spaLink. See module header for why AJAX must not swap across languages.
+-- | navLink. See module header for why AJAX must not swap across languages.
 langLink :: Lang -> Route -> Array Attr -> Array Html -> Html
 langLink target currentRoute extraAttrs children =
   el "a"

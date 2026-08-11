@@ -71,7 +71,7 @@ renderPage baseUrl nonce lang route maybeStatus content =
                 [ maybeStatusBanner lang maybeStatus
                 , content
                 ]
-            , Footer.render lang
+            , Footer.render lang route
             -- Alpine AJAX before Alpine core (plugin must register first)
             -- Pinned versions, self-hosted from /assets/js/ for caching
             , el "script" [ flag "defer", src "/assets/js/alpine-ajax.min.js", attr "nonce" nonce ] []
@@ -148,7 +148,7 @@ renderErrorPage nonce lang status =
               [ Header.render lang Home
               , el "main" [ id_ contentTarget, class_ "flex-1 flex flex-col" ]
                   [ content ]
-              , Footer.render lang
+              , Footer.render lang Home
               , el "script" [ flag "defer", src "/assets/js/alpine-ajax.min.js", attr "nonce" nonce ] []
               , el "script" [ flag "defer", src "/assets/js/alpinejs.min.js", attr "nonce" nonce ] []
               ]
@@ -202,9 +202,9 @@ renderShellOpen baseUrl nonce lang route =
 -- | The closing of a full HTML document: </main>, footer, scripts, </body>,
 -- | </html>. Streamed after the content chunk.
 renderShellClose :: String -> Lang -> Route -> String
-renderShellClose nonce lang _ =
+renderShellClose nonce lang route =
   "</main>"
-    <> render (Footer.render lang)
+    <> render (Footer.render lang route)
     <> render (el "script" [ flag "defer", src "/assets/js/alpine-ajax.min.js", attr "nonce" nonce ] [])
     <> render (el "script" [ flag "defer", src "/assets/js/alpinejs.min.js", attr "nonce" nonce ] [])
     <> "</body></html>"

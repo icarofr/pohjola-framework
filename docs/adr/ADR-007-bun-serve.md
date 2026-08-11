@@ -72,10 +72,13 @@ and a real hover-then-click makes it 3. The third is redundant — after the swa
 re-renders the header, the new link sits under the stationary cursor,
 `mouseenter` fires again, and it prefetches the route just navigated to.
 
-So the optimisation accelerates the hover but not the click, and charges an
-extra request for the page already on screen. Omitting `prefetchHover` when a
-link points at the active route would remove that, and is worth doing before any
-cache-header change.
+The redundant third request is **fixed**: `App.Alpine.navLink` omits hover
+prefetch when the link's target is the route already shown, and every nav-shaped
+link (header nav, footer nav, logo) now uses it. Re-measured, a click costs one
+request. The hover prefetch remains, and is served from the prefetch cache.
+
+Still unresolved is whether the click can reuse anything at all — that is the
+cache-header question (W6), now a smaller problem than when it was filed.
 
 Full measurement in `RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js`
 pins this behavior so it cannot change silently. Decide cache headers on that

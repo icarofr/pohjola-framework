@@ -10,7 +10,7 @@ module Test.ContractSpec where
 
 import Prelude
 
-import App.Alpine (Flag(..), contentTarget, flagName, renderExpr, setFlag, spaLink, themeToggle, toggleFlag)
+import App.Alpine (Flag(..), contentTarget, flagName, navLink, renderExpr, setFlag, spaLink, themeToggle, toggleFlag)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
@@ -25,7 +25,7 @@ import Data.Either (Either(..))
 import Data.Foldable (any, for_)
 import Data.I18n (Lang(..), dict)
 import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Route (Route(..), allLangs, allRoutes)
+import Data.Route (Route(..), allLangs, allRoutes, routeUrl)
 import Data.Email (EmailAddress(..), mkEmailAddress)
 import Data.String.CodeUnits (fromCharArray, stripPrefix, toCharArray) as CodeUnits
 import Data.String.Common (split, replaceAll) as Common
@@ -397,6 +397,31 @@ spec = do
       let full = renderErrorPage "nonce123" En 500
       full `StrAssert.shouldContain` "<!DOCTYPE"
       full `StrAssert.shouldContain` "<html"
+
+  describe "nav links never prefetch the page already shown" do
+    -- After an AJAX swap the header re-renders, and the link for the current
+    -- route lands under the user's stationary cursor. Without this, mouseenter
+    -- fires again and prefetches the page already on screen — one wholly
+    -- redundant request per navigation, measured in e2e/prefetch-cache.spec.js.
+    it "the active nav link carries no hover prefetch" do
+      let
+        active = render (navLink { lang: En, current: About, target: About } [] [])
+        other = render (navLink { lang: En, current: About, target: Contact } [] [])
+      active `StrAssert.shouldNotContain` "@mouseenter"
+      other `StrAssert.shouldContain` "@mouseenter"
+    it "the active nav link still navigates and still swaps" do
+      -- Dropping the prefetch must not turn it into a dead link.
+      let active = render (navLink { lang: En, current: About, target: About } [] [])
+      active `StrAssert.shouldContain` "href=\"/en/about\""
+      active `StrAssert.shouldContain` ("x-target.push=\"" <> contentTarget <> "\"")
+    it "the rendered page does not prefetch its own route" do
+      for_ staticRoutes \route ->
+        for_ allLangs \lang -> do
+          html <- renderStaticPage route lang
+          let selfPrefetch = "@mouseenter=\"fetch($el.href" -- any link with prefetch
+          -- The page must not contain a prefetching link whose href is its own URL.
+          html `StrAssert.shouldNotContain`
+            ("href=\"" <> routeUrl lang route <> "\" x-target.push=\"" <> contentTarget <> "\" " <> selfPrefetch)
 
   describe "Alpine seam — generated expressions (ADR-000 Vector B)" do
     -- These are the JavaScript strings that reach the browser. Nothing else in
