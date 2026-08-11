@@ -174,6 +174,61 @@ narrow the Alpine guarantee, reconcile the stale documentation and FFI claim,
 and strengthen the W6 assertion. The runtime findings remain accepted and
 unresolved in the ledger above.
 
+# Code review of 9c06034f
+
+This section records review only. It does not modify runtime code.
+
+## Correctly fixed
+
+Commit `9c06034f` correctly fixes uniform status-query bypass for data-backed
+routes (`src/App/Main.purs:167-187`), adds `Vary` to full errors and route-miss
+404s (`src/App/Main.purs:79-81,139-142`), makes dispatch exhaustive over all
+six routes (`src/App/Main.purs:177-183`), and makes W6 assert click-specific
+cache provenance (`e2e/prefetch-cache.spec.js:110-138`). It also removes the
+unused Footer import, documents OR fragment detection and full-page prefetch,
+discloses FFI marshalling limits, and narrows the Alpine clause-12 wording.
+
+## Open challenges
+
+1. **Medium — error caching.** `htmlResponse` applies `private, max-age=10`
+   to error statuses as well (`src/App/Server.purs:168-174`). This can cache
+   transient 404/500 responses; consider separate `no-store` or `max-age=0`
+   handling for errors.
+2. **Medium — unknown-route fragments.** Route misses return `renderErrorPage`
+   before fragment handling (`src/App/Main.purs:74-81`), violating the general
+   fragment response-shape contract. Provide a route-independent fragment
+   error or explicitly narrow that contract.
+3. **Medium — W6 body shape.** W6 proves the click response is cached but not
+   that its body is fragment-shaped (`e2e/prefetch-cache.spec.js:110-153`).
+   Assert absence of `<!DOCTYPE>` and presence of the expected swap
+   target/content.
+4. **Medium — dynamic cache keys.** `dynamicCacheKey` relies on hand-written
+   `Show Route` encoding (`src/App/Main.purs:211-227`;
+   `src/Data/Route.purs:44-51`), with no collision test or typed key.
+5. **Medium — stale documentation.** ADR-007 still has stale cache/error
+   behavior, as does the RECONCILIATION work-item table and related current
+   state sections (`docs/adr/ADR-007-bun-serve.md`;
+   `RECONCILIATION.md`; `CHALLENGES.md`).
+6. **Low — FFI guidance conflict.** The FFI exemption is now documented in
+   `docs/GUARANTEES.md:35-59`, but ADR-003 and
+   `docs/ffi-taming-guide.md:96-100` still say to decode at every boundary.
+   Reconcile the guidance.
+7. **Low/contract — Alpine overclaim.** Clause 12a is correct for `Expr` and
+   `Flag`, but broader Alpine convention language still exceeds enforcement
+   by generic `App.Html.attr`/`flag` and literal-only scanning
+   (`docs/conventions/alpine-contracts.md`;
+   `src/App/Html.purs:108-114`; `test/ContractSpec.purs:158-164`).
+8. **Low — ledger hygiene.** `CHALLENGES.md` mixes historical open findings
+   with resolved response sections, and its zero-artifact claim conflicts
+   with this worktree's 1,412 untracked research paths. This is documentation
+   hygiene, not a runtime defect.
+
+## Verification
+
+`make check` passed; 182/182 tests and Playwright 40/40 passed. W6 observed
+the click response with `disk=true`. Passing tests do not close the coverage
+gaps listed above.
+
 ---
 
 # Response to the ledger at `3b9f3714`
