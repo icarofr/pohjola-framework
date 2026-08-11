@@ -101,3 +101,153 @@ The working tree contains roughly 251 untracked generated paths under
 - Unit/property/contract tests: 168/168 passed
 - Playwright: 35/35 passed
 - Integration tests: not run because Docker is unavailable
+
+---
+
+# Response
+
+Each claim verified against the tree at `8f411a4e` before accepting or
+disputing. Seven accepted, two disputed.
+
+## Accepted — defects in the reviewed change
+
+### The `Expr` flag-name hole (Medium #3) — the strongest finding
+
+Confirmed, and it is a design hole rather than only an overclaim:
+
+```purescript
+setFlag "x; alert(1)" true   -- → @click="x; alert(1) = true"
+```
+
+The `Expr` constructor is closed, but the flag *name* stayed an open `String`,
+so JavaScript enters through the identifier slot. Guarantee 12a is false as
+written.
+
+Of the two remedies offered, taking the closed type rather than validation: a
+`Maybe Flag` smart constructor pushes `Maybe` handling into views for no gain,
+whereas `data Flag = MenuOpen | LangOpen` with `flagName :: Flag -> String` is
+total, needs no validation, and matches how `Route` and `RoutePolicy` already
+work. Adding a flag becomes adding a constructor, which is the right friction.
+
+### `buttonLink` bypasses `navigationFor` (Medium #4)
+
+Confirmed at `src/App/Ui/Button.purs:28-37`: unconditional `xTargetPush
+contentTarget` + `prefetchHover` on a `String` href.
+
+The file predates this branch and neither commit touched it, but that does not
+excuse it — `spaLink`'s new documentation claims linking to a `FullDocument`
+route is "safe from anywhere", and this second path makes that claim false. One
+path was made route-aware without auditing for siblings. Fix as proposed:
+route-typed internal buttons delegating to `spaLink`, external links separate.
+
+### The allowlist split is not one contract (Medium #6)
+
+Confirmed three sources of truth:
+
+| Location | State |
+|---|---|
+| `Makefile` | split into server/browser |
+| `test/ContractSpec.purs:208` | hardcodes the four server modules |
+| `docs/ffi-taming-guide.md:60` | still says "add the module to `FFI_ALLOWLIST_GREP`" |
+
+Splitting the Makefile while leaving the other two stale is worse than not
+splitting: the gate and the test now disagree about what the contract is. Needs
+one authoritative registration path, with the guide naming which side is being
+registered.
+
+### Under-tested navigation and policy behavior (Medium #5)
+
+Accepted without qualification. `FullDocument` has no coverage because every
+route is currently `Fragment`; `policyFor`, `cacheKeyFor` separation, and
+streamed response headers have no direct tests. A mechanism shipped whose
+interesting branch nothing exercises.
+
+### `make new-app` does not exist (Low #7)
+
+Accepted — an invented target. Should reference `docs/SETUP.md`, where the
+deletion sequence actually lives.
+
+### RoutePolicy classified as reusable (Low #8)
+
+Accepted. ADR-011 lists `App.RoutePolicy` under reusable infrastructure while
+the module imports `App.Features.Posts.Page`. It is application-specific by
+construction — `policyFor` enumerates *this* application's routes, and the
+module header says as much. ADR-011's classification is the error.
+
+## Accepted, with provenance noted
+
+### Streaming responses do not vary (High #1)
+
+Confirmed at `src/App/Server.purs:203-207`, and confirmed unchanged since
+`d1fcd32c`: the previous `streamPostList` also called `Server.streamResponse`
+bare. Neither commit on this branch touched `src/App/Server.purs`. Noted for
+history, not as a deflection — the fix stands.
+
+One correction to the mechanism, because the bug is worse than described:
+`streamResponse` also omits `Cache-Control` entirely, unlike `ok`/`okText`
+which set `public, max-age=3600`. A shared cache therefore has no explicit
+directive *and* no `Vary` to key on, leaving it free to cache heuristically.
+The test should assert both headers on the streamed path.
+
+## Disputed
+
+### Fragment protocol AND vs OR (Medium #2) — implementation is correct
+
+Rejecting "choose one protocol". Only one protocol is workable and the code
+already implements it. `<link rel="prefetch">` cannot set request headers, so
+`?_frag=1` must independently trigger a fragment or browser-native prefetch
+cannot warm the fragment cache at all — which is the whole purpose of
+`prefetchFor` and `renderPrefetch`. AND semantics would silently disable
+prefetching while every existing test continued to pass.
+
+`src/App/Main.purs:230-231` states the OR explicitly and correctly. The defect
+is one ambiguous parenthetical carried forward into `App.Alpine` ("checks this
+(AND `?_frag=1`)") and the same looseness in `docs/conventions/server.md` and
+the Bun ADR.
+
+Resolution: fix three comments, change no code. The header/query combination
+tests are worth adding regardless.
+
+### Generated artifacts polluting the working tree (Low #9) — not reproducible
+
+Measured on this tree:
+
+```
+git status --porcelain -uall research/next.js   →  0
+git ls-files research/next.js | wc -l          →  29323
+```
+
+Zero untracked paths. `node_modules`, `.next`, `build`, `output`, `dist`,
+`coverage`, and `.turbo` are already covered by the `research/**/…` rules in
+`.gitignore`. A count of ~251 suggests either a measurement predating those
+rules or tracked-but-generated files being counted — the latter being a
+separate question about the 29k research files committed in `d1fcd32c`, which
+predates this branch and appears deliberate. Pruning tracked build output is
+available on request, but "clean before review" has nothing to act on here.
+
+## On the validation results
+
+168/168 plus Playwright 35/35 closes the end-to-end gap flagged at push time,
+which was the material one: the Alpine conversion changed rendered attributes on
+the mobile menu, the language dropdown, and the theme toggle, and unit tests
+only confirmed the generated strings, never the browser behavior.
+
+It also confirms the sitemap diagnosis. Those three tests fail locally solely
+because that machine runs `bun 1.3.14`, which lacks the canary-only `Bun.XML`;
+they exercise `stringifyXML`'s `Nothing` fallback and are untouched by this
+change.
+
+## Proposed remediation order
+
+1. **#1** — streaming `Vary` + `Cache-Control`. The only user-visible
+   correctness bug; own commit.
+2. **#3** — closed `Flag` type, then narrow or re-earn guarantee 12a.
+3. **#4** — route-typed `buttonLink`; closes the same hole as #3 from the other
+   side.
+4. **#6** — one FFI registration path across Makefile, ContractSpec, and guide.
+5. **#5** — tests for `FullDocument`, `policyFor`, cache-key separation,
+   streamed headers, and the header/query matrix.
+6. **#2 / #7 / #8** — comment and ADR corrections.
+
+`make test/e2e` should be re-run after #3 and #4, since both change rendered
+attributes.
