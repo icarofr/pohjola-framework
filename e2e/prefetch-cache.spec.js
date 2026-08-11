@@ -103,4 +103,23 @@ test('hover prefetch is not reused by the click', async ({ page, context }) => {
     clickResponses.filter((r) => r.fromDiskCache || r.fromPrefetchCache).length,
     'Click responses are currently all network fetches — see RECONCILIATION.md W6.'
   ).toBe(0);
+
+  // MEASURED: a real mouse click costs MORE than one request. Isolated by
+  // comparing against a programmatic click that never moves the pointer:
+  //
+  //   programmatic click (no pointer)      1 request  — the navigation
+  //   hover, move away, programmatic click 2 requests — + the hover prefetch
+  //   real hover + real click              3 requests — + a post-swap re-fire
+  //
+  // The third is waste: after the AJAX swap re-renders the header, the new link
+  // lands under the stationary cursor, mouseenter fires again, and it prefetches
+  // the route the user is now already on. Pinned at >= 2 rather than == 3 so
+  // this is not brittle to pointer timing; the point is that a click is not one
+  // request. See RECONCILIATION.md.
+  expect(
+    clickResponses.length,
+    'A real click currently costs more than one request — nav plus a post-swap ' +
+      'mouseenter re-fire. If this drops to 1, the redundant self-prefetch was ' +
+      'fixed and RECONCILIATION.md should be updated.'
+  ).toBeGreaterThanOrEqual(2);
 });

@@ -77,7 +77,7 @@ handleGet cfg cache nonce headers query path = case path of
   [ "robots.txt" ] -> pure $ Server.okText "text/plain" (renderRobots cfg.baseUrl)
   [ "sitemap.xml" ] -> pure $ Server.okText "application/xml" (renderSitemap cfg.baseUrl)
   _ -> case parseRoute path of
-    Just { lang, route } -> handleRoute cfg cache nonce lang route headers query
+    Just { lang, route } -> handleRoute { cfg, cache, nonce, lang, route, headers, query }
     Nothing -> pure $ Server.htmlResponse (renderErrorPage nonce (langFromPath path) 404) [] 404
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
@@ -99,93 +99,118 @@ pageRenderer cfg route lang = case route of
   PostList -> Posts.renderList cfg lang
   PostDetail id -> Posts.renderDetail cfg lang id
 
+-- | Everything a page render needs about the current request, bundled.
+-- |
+-- | Replaces the seven positional arguments `handleRoute`/`handleStatic`
+-- | previously threaded. Request-scoped state now has one home, so a future
+-- | cross-cutting concern (a session per ADR-002, say) becomes a field rather
+-- | than an eighth positional argument at every call site.
+type RequestCtx =
+  { cfg :: Config
+  , cache :: PageCache
+  , nonce :: String
+  , lang :: Lang
+  , route :: Route
+  , headers :: Map String String
+  , query :: Map String String
+  }
+
+-- | `Vary: x-alpine-request` — the same URL answers a full page or a fragment
+-- | depending on that header, so caches must key on it.
+varyHeader :: Tuple String String
+varyHeader = Tuple "Vary" alpineRequestHeader
+
+statusFor :: RequestCtx -> Maybe FormStatus
+statusFor ctx = Map.lookup "status" ctx.query >>= parseFormStatus
+
+fullPage :: RequestCtx -> Maybe FormStatus -> Html -> Server.Response
+fullPage ctx status html =
+  Server.okWith [ varyHeader ] (renderPage ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route status html)
+
+-- | Log a page-render failure. Shared by both error paths so the log shape
+-- | cannot drift between them.
+logRenderFailure :: RequestCtx -> AppError -> Aff Unit
+logRenderFailure ctx err =
+  liftEffect $ Log.logErr "page-render-failed"
+    [ Tuple "path" (routeUrl ctx.lang ctx.route), Tuple "error" (show err) ]
+
+-- | Full-document error response. This block was previously copy-pasted at
+-- | three sites in this module.
+failurePage :: RequestCtx -> AppError -> Aff Server.Response
+failurePage ctx err = do
+  logRenderFailure ctx err
+  pure $ Server.htmlResponse (renderErrorPage ctx.nonce ctx.lang (errorStatus err)) [] (errorStatus err)
+
+-- | Fragment-shaped error response — a fragment request must never be answered
+-- | with a full document (ADR-007).
+failureFragment :: RequestCtx -> AppError -> Aff Server.Response
+failureFragment ctx err = do
+  logRenderFailure ctx err
+  pure $ Server.htmlResponse
+    (renderErrorFragment ctx.lang ctx.route (errorStatus err))
+    [ varyHeader ]
+    (errorStatus err)
+
 -- | Handle route — returns full page for non-AJAX requests, fragment for AJAX.
 -- | PostList streams: shell arrives immediately, content streams when data
 -- | resolves via Bun's native fetch in the ReadableStream's async start.
 -- | PostDetail can 404, so it can't stream (status committed at shell time).
 -- | Fragment requests never stream (small, already fast).
-handleRoute :: Config -> PageCache -> String -> Lang -> Route -> Map String String -> Map String String -> Aff Server.Response
-handleRoute cfg cache nonce lang route headers query =
-  if isFragmentRequest headers query then
-    handleFragment cfg lang route
-  else
-    let
-      varyHeader = Tuple "Vary" alpineRequestHeader
-    in
-      case route of
-        PostList -> streamPostList cfg nonce lang
-        PostDetail id -> do
-          let key = "post:" <> show id <> ":" <> show lang
-          mCached <- liftEffect $ lookupDynamic cache.dynamic key
-          case mCached of
-            Just html -> pure $ Server.okWith [ varyHeader ] (renderPage cfg.baseUrl nonce lang route Nothing html)
-            Nothing -> do
-              result <- pageRenderer cfg route lang
-              case result of
-                Left err -> do
-                  liftEffect $ Log.logErr "page-render-failed" [ Tuple "path" (routeUrl lang route), Tuple "error" (show err) ]
-                  pure $ Server.htmlResponse (renderErrorPage nonce lang (errorStatus err)) [] (errorStatus err)
-                Right html -> do
-                  liftEffect $ insertDynamic cache.dynamic key html defaultTtlMs
-                  let status = Map.lookup "status" query >>= parseFormStatus
-                  pure $ Server.okWith [ varyHeader ] $ renderPage cfg.baseUrl nonce lang route status html
-        _ -> handleStatic cfg cache nonce lang route query
+handleRoute :: RequestCtx -> Aff Server.Response
+handleRoute ctx =
+  if isFragmentRequest ctx.headers ctx.query then
+    handleFragment ctx
+  else case ctx.route of
+    PostList -> streamPostList ctx
+    PostDetail id -> do
+      let key = "post:" <> show id <> ":" <> show ctx.lang
+      mCached <- liftEffect $ lookupDynamic ctx.cache.dynamic key
+      case mCached of
+        Just html -> pure $ fullPage ctx Nothing html
+        Nothing -> do
+          result <- pageRenderer ctx.cfg ctx.route ctx.lang
+          case result of
+            Left err -> failurePage ctx err
+            Right html -> do
+              liftEffect $ insertDynamic ctx.cache.dynamic key html defaultTtlMs
+              pure $ fullPage ctx (statusFor ctx) html
+    _ -> handleStatic ctx
 
 -- | Alpine AJAX fragment. Note the error path answers with a *fragment*, not a
 -- | full document: the client swaps this response into `#content`, so a
 -- | `renderErrorPage` here would nest a complete `<!DOCTYPE>` document inside
 -- | the page body. See ADR-007 (streaming errors) — the same principle, applied
 -- | to the path that lacked it.
-handleFragment :: Config -> Lang -> Route -> Aff Server.Response
-handleFragment cfg lang route = do
-  result <- pageRenderer cfg route lang
+handleFragment :: RequestCtx -> Aff Server.Response
+handleFragment ctx = do
+  result <- pageRenderer ctx.cfg ctx.route ctx.lang
   case result of
-    Left err -> do
-      liftEffect $ Log.logErr "page-render-failed" [ Tuple "path" (routeUrl lang route), Tuple "error" (show err) ]
-      pure $ Server.htmlResponse
-        (renderErrorFragment lang route (errorStatus err))
-        [ Tuple "Vary" alpineRequestHeader ]
-        (errorStatus err)
+    Left err -> failureFragment ctx err
     Right html ->
-      pure $ Server.okWith [ Tuple "Vary" alpineRequestHeader ] $ renderFragment lang route html
+      pure $ Server.okWith [ varyHeader ] $ renderFragment ctx.lang ctx.route html
 
 -- | Static page handler — renders the full page, returns StringBody.
--- | Sends Vary: x-alpine-request so the browser caches full pages and
--- | fragments separately (the same URL returns different content based
--- | on the x-alpine-request header).
-handleStatic :: Config -> PageCache -> String -> Lang -> Route -> Map String String -> Aff Server.Response
-handleStatic cfg cache nonce lang route query = do
-  let isStatic = route `elem` staticRoutes
-  let hasStatus = Map.member "status" query
-  let varyHeader = Tuple "Vary" alpineRequestHeader
-
-  if isStatic && not hasStatus then do
-    mCached <- liftEffect $ lookupStatic cache.static route lang
+-- | Cached per (route, lang) unless a form-status banner must render, which is
+-- | per-request state a cached body would drop.
+handleStatic :: RequestCtx -> Aff Server.Response
+handleStatic ctx =
+  if ctx.route `elem` staticRoutes && not (Map.member "status" ctx.query) then do
+    mCached <- liftEffect $ lookupStatic ctx.cache.static ctx.route ctx.lang
     case mCached of
-      Just html -> pure $ Server.okWith [ varyHeader ] (renderPage cfg.baseUrl nonce lang route Nothing html)
-      Nothing -> do
-        result <- pageRenderer cfg route lang
-        case result of
-          Left err -> do
-            liftEffect $ Log.logErr "page-render-failed" [ Tuple "path" (routeUrl lang route), Tuple "error" (show err) ]
-            pure $ Server.htmlResponse (renderErrorPage nonce lang (errorStatus err)) [] (errorStatus err)
-          Right html -> do
-            let
-              status = Map.lookup "status" query >>= parseFormStatus
-              body = renderPage cfg.baseUrl nonce lang route status html
-            liftEffect $ insertStatic cache.static route lang html
-            pure $ Server.okWith [ varyHeader ] body
-  else do
-    result <- pageRenderer cfg route lang
-    case result of
-      Left err -> do
-        liftEffect $ Log.logErr "page-render-failed" [ Tuple "path" (routeUrl lang route), Tuple "error" (show err) ]
-        pure $ Server.htmlResponse (renderErrorPage nonce lang (errorStatus err)) [] (errorStatus err)
-      Right html ->
-        let
-          status = Map.lookup "status" query >>= parseFormStatus
-        in
-          pure $ Server.okWith [ varyHeader ] $ renderPage cfg.baseUrl nonce lang route status html
+      Just html -> pure $ fullPage ctx Nothing html
+      Nothing -> renderThen ctx \html ->
+        liftEffect $ insertStatic ctx.cache.static ctx.route ctx.lang html
+  else renderThen ctx (const (pure unit))
+
+-- | Render the page, hand the Html to `store` (which may cache it), respond.
+renderThen :: RequestCtx -> (Html -> Aff Unit) -> Aff Server.Response
+renderThen ctx store = do
+  result <- pageRenderer ctx.cfg ctx.route ctx.lang
+  case result of
+    Left err -> failurePage ctx err
+    Right html -> do
+      store html
+      pure $ fullPage ctx (statusFor ctx) html
 
 -- | Stream PostList: shell arrives immediately, content streams when the
 -- | API fetch resolves. The ReadableStream is created by the FFI's
@@ -193,13 +218,13 @@ handleStatic cfg cache nonce lang route query = do
 -- | in the JS event loop (async start + native fetch), not in a forked Aff.
 -- | This avoids the Aff scheduler issue where forked fibers don't resume
 -- | reliably on Bun.
-streamPostList :: Config -> String -> Lang -> Aff Server.Response
-streamPostList cfg nonce lang = do
+streamPostList :: RequestCtx -> Aff Server.Response
+streamPostList ctx = do
   stream <- liftEffect $ streamResponseImpl
-    (Posts.streamListUrl cfg)
-    (Posts.renderListContent lang)
-    (renderShellOpen cfg.baseUrl nonce lang PostList)
-    (renderShellClose nonce lang PostList)
+    (Posts.streamListUrl ctx.cfg)
+    (Posts.renderListContent ctx.lang)
+    (renderShellOpen ctx.cfg.baseUrl ctx.nonce ctx.lang PostList)
+    (renderShellClose ctx.nonce ctx.lang PostList)
   pure $ Server.streamResponse stream
 
 -- | A fragment request is either an Alpine AJAX navigation (x-alpine-request
