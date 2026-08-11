@@ -460,3 +460,79 @@ outrank what was previously first.
 
 Items 1–4 are behavioral and belong in separate commits. `make test/e2e` needs
 re-running after 5 and 6, since both change rendered attributes.
+
+---
+
+# Correction: `?_frag=1` is ADR-backed — item 4 above is withdrawn
+
+**Read this before acting on anything in the remediation list.** Both the
+refactor commits (`b5729f04`, `8f411a4e`) have been reverted; this file is
+retained because the defects it identifies are real and predate that work.
+
+## What was missed
+
+`?_frag=1` is documented in `docs/adr/ADR-007-bun-serve.md`, an accepted ADR
+that neither review round consulted:
+
+> **Prefetching & Caching**: The `Vary` header approach for fragments proved
+> fragile. Moving to `?_frag=1` URL-based fragments simplifies caching and
+> enables reliable browser-native prefetching. — ADR-007:13
+
+> **Fragment Detection**: Use `?_frag=1` query parameters and the
+> `x-alpine-request` header to detect fragment requests, avoiding the `Vary`
+> header bug. — ADR-007:23
+
+The "no producer, therefore dead code" inference was wrong. `?_frag=1` is a
+deliberate mechanism with a recorded rationale — `Vary` fragility, and the fact
+that `<link rel="prefetch">` cannot set request headers, so a distinct URL is
+the only way browser-native prefetch can reach fragment output.
+
+## Three consequences
+
+### Medium #2 dissolves
+
+ADR-007:23 specifies "`?_frag=1` query parameters **and** the
+`x-alpine-request` header" — meaning *both mechanisms are supported*, which is
+the boolean OR at `src/App/Main.purs:201`. The documentation and the
+implementation never disagreed; the prose reads as a boolean conjunction but
+describes two supported signals. No protocol decision is required. The
+`App.Alpine` and `server.md` wording should be disambiguated, nothing more.
+
+### High #1 conflicts with ADR-007 and needs an explicit decision
+
+The finding asks for `Vary: x-alpine-request` on streamed responses. ADR-007
+records that the `Vary` approach "proved fragile" and that the chosen direction
+is URL-based fragments to avoid "the `Vary` header bug". Applying High #1 as
+filed leans harder on the mechanism ADR-007 stepped away from.
+
+Both may be wanted as defense in depth, but that is an amendment to ADR-007 and
+must be argued as one — not applied as a reflex patch.
+
+### The real defect is the inverse of what was proposed
+
+ADR-007 promises "reliable browser-native prefetching" through `?_frag=1`, but
+`renderPrefetch` (`src/App/Layout/Page.purs:143-149`) emits the plain
+`routeUrl`, and the comment directly above it argues *against* the ADR — "full
+URL prefetch is the honest choice" — without amending it.
+
+So an accepted ADR's central mechanism is unimplemented, and a code comment
+silently overrode an architectural decision. That is the work item, and it was
+found by accident rather than by review.
+
+## Revised `?_frag=1` action
+
+1. **Test it first** — query-only, header-only, both, and neither, asserting
+   response shape in each case. A mechanism carrying an ADR's caching strategy
+   currently has zero coverage.
+2. **Reconcile ADR-007 with the code** — either implement the prefetch
+   mechanism the ADR specifies, or amend ADR-007 to record why the full-URL
+   comment won. No new ADR: ADR-007 already owns this and needs to be made
+   true.
+
+## Process note
+
+The correct rationale for keeping `?_frag=1` was reconstructed from first
+principles one exchange before ADR-007 was read. Reasoning about intent
+produced the right argument and still reached the wrong conclusion, because the
+document recording that intent was never opened. Any review of this area should
+start from ADR-000, ADR-007, and ADR-009 rather than from the source.

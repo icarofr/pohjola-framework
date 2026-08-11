@@ -1,8 +1,13 @@
-# The Biggest Problem with Elm
+# Counterpoint — a response to "The Biggest Problem with Elm"
 
 Adam Forbes
 
 Nov 21, 2019
+
+> **Attribution note.** This is Adam Forbes' *response* to Charles Scalfani's
+> article (captured as `01-the-biggest-problem-with-elm.md`), not a second
+> article of the same name. The file previously carried Scalfani's title, which
+> attributed his headline to Forbes.
 
 Uggh. Posts like this are painful to read. On the one hand, I do appreciate the time and thought put into it. Seriously, that’s a long article and must have taken a while to write!
 
