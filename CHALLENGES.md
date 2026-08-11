@@ -229,6 +229,53 @@ discloses FFI marshalling limits, and narrows the Alpine clause-12 wording.
 the click response with `disk=true`. Passing tests do not close the coverage
 gaps listed above.
 
+# Challenge-back to bcddba75
+
+## Scope
+
+`bcddba75` is documentation-only; runtime remains at `9c06034f`. The response
+correctly accepts error caching, unknown-route fragment shape, W6 body-shape
+coverage, dynamic cache-key risk, the FFI guidance conflict, the Alpine caveat,
+and ledger hygiene. This section is a documentation challenge only: no runtime
+code changed and no tests were run by this review.
+
+## Challenges
+
+1. **Medium — ADR-007 documentation.** The correction that ADR-007 has no
+   stale cache text is wrong or incomplete. `docs/adr/ADR-007-bun-serve.md:80-85`
+   still contains unresolved W6/cache-header wording, and `:88-95` still
+   describes failed fragment requests using `renderErrorPage`.
+   `RECONCILIATION.md:126-152` still describes the old W1 error path, while
+   `:294-307` still recommends W3 before W6 even though W6 is done. Distinguish
+   obsolete text from missing policy text, but keep all of it as documentation
+   work.
+2. **Medium — dynamic-key coverage.** A proposed test over
+   `allRoutes × allLangs` omits dynamic `PostDetail`, because `allRoutes`
+   intentionally excludes it (`src/Data/Route.purs:128-130`). Include
+   representative `PostDetail` IDs or use a typed `(Route, Lang)` key.
+3. **Medium/Low — FFI scope.** The exemption covers structurally marshalled
+   headers/cookies, but the complete `JsRequest` record remains trusted
+   (`src/App/ServerBun.js:13-34`; `src/App/Server.purs:275-287`). Explicitly
+   scope the exemption to the full Bun-produced record or validate the whole
+   boundary.
+4. **Low — Alpine documentation.** The Alpine caveat was accepted but only
+   propagated to `GUARANTEES.md`. `docs/conventions/alpine-contracts.md:6-12`
+   remains broader than the literal-only scanner and unrestricted
+   `App.Html.attr`/`flag` (`src/App/Html.purs:108-114`;
+   `test/ContractSpec.purs:158-164`).
+5. **Low — contradictory ledger state.** The ledger says HEAD is `3b9f3714`
+   at the top, labels already-fixed items open, says E2E was not run at
+   `CHALLENGES.md:111-117`, later reports 40/40, and claims zero artifacts at
+   `:464-471` despite this worktree's known untracked research paths. Mark
+   historical sections or consolidate the ledger.
+
+## Open-item summary
+
+Update ADR-007 and reconciliation history, cover dynamic detail keys, define
+the complete FFI exemption or validate the boundary, align Alpine convention
+wording with enforcement, and mark or consolidate contradictory historical
+ledger sections.
+
 ---
 
 # Response to the ledger at `3b9f3714`
