@@ -44,11 +44,34 @@ help:
 # fromJust). Partial modules erase the compiler's totality guarantees.
 GATE_BANNED := unsafeCoerce|unsafePerformEffect|unsafePartial|unsafeCompare|unsafeIndex|Data\.Maybe\.Unsafe|Data\.Array\.Unsafe|Data\.String\.CodePoint\.Unsafe|Data\.String\.Unsafe|Data\.Unsafe|fromJust|throwException|catchException|Effect\.Unsafe|\bPartial\b
 
-# FFI modules allowed in src/. Empty by default — every `foreign import`
-# in src/ fails the gate (the `$$` is Make's escape for a literal `$`, so
-# the grep pattern is `^$` = empty lines only, i.e. nothing is excluded).
-# Tamed modules get added here with justification.
-FFI_ALLOWLIST_GREP := ^src/App/ServerBun\.purs|^src/App/FetchBun\.purs|^src/App/Bun\.purs|^src/App/Data/SQL\.purs
+# FFI allowlists — TWO dimensions, deliberately separate.
+#
+# A single flat allowlist made "add a browser adapter" a one-line edit that
+# looked identical to "add a server FFI module", despite the two having
+# completely different blast radii. Splitting them means a browser seam cannot
+# be added by quietly widening the list that governs the server.
+#
+# SERVER FFI (FFI_ALLOWLIST_SERVER) — runs in the Bun process with full
+# ambient authority: filesystem, network, env, DB, the response itself. A new
+# entry needs an ADR (ADR-003/007), a decoder at the boundary, and review of
+# what it can reach. This list should grow almost never.
+#
+# BROWSER FFI (FFI_ALLOWLIST_BROWSER) — ships to the client and runs in the
+# page sandbox. It cannot read env, the filesystem, or the DB, so the review
+# bar differs: the risks are bundle cost, CSP, third-party origins, and
+# mount/dispose lifecycle leaks (ADR-010). Entries live under
+# src/App/Features/<Name>/Browser/ — feature-local, never application-wide.
+# Empty until the first island is accepted; ADR-010 is still a proposal, so
+# adding an entry here without amending ADR-000 is a review failure.
+#
+# Both lists are anchored (`^`) so a path must match from the repo root — a
+# nested lookalike (…/Vendor/ServerBun.purs) does not inherit the exemption.
+FFI_ALLOWLIST_SERVER := ^src/App/ServerBun\.purs|^src/App/FetchBun\.purs|^src/App/Bun\.purs|^src/App/Data/SQL\.purs
+FFI_ALLOWLIST_BROWSER := ^$$
+
+# Union used by the gate. Keep the two lists above as the editable surface —
+# this is derived, so a new entry has to declare which side it belongs to.
+FFI_ALLOWLIST_GREP := $(FFI_ALLOWLIST_SERVER)|$(FFI_ALLOWLIST_BROWSER)
 
 ## format: purs-tidy format-in-place (src/ + test/)
 .PHONY: format
@@ -65,8 +88,10 @@ format-check:
 gate:
 	@echo "Checking for banned functions..."
 	@if grep -rnE '$(GATE_BANNED)' src/; then echo "ERROR: Banned functions found in source code"; exit 1; else echo "No banned functions found"; fi
-	@echo "Checking for FFI outside allowlist..."
-	@if grep -rn 'foreign import' src/ | grep -vE '$(FFI_ALLOWLIST_GREP)'; then echo "ERROR: foreign import used outside allowlist"; exit 1; else echo "No FFI outside allowlist"; fi
+	@echo "Checking for FFI outside allowlist (server + browser)..."
+	@if grep -rn 'foreign import' src/ | grep -vE '$(FFI_ALLOWLIST_GREP)'; then echo "ERROR: foreign import used outside allowlist — declare it in FFI_ALLOWLIST_SERVER or FFI_ALLOWLIST_BROWSER (they have different review bars; see the Makefile comment and ADR-003)"; exit 1; else echo "No FFI outside allowlist"; fi
+	@echo "Checking browser FFI stays feature-local..."
+	@if grep -rln 'foreign import' src/ | grep -E 'Browser/' | grep -vE '^src/App/Features/[A-Za-z]+/Browser/'; then echo "ERROR: browser FFI must live under src/App/Features/<Name>/Browser/ — a shared browser runtime is an application-wide architecture decision, not a feature seam (ADR-010)"; exit 1; else echo "Browser FFI is feature-local"; fi
 	@echo "Checking for raw usage..."
 	@if grep -rnE "\braw\b|\bRaw\b" src/; then echo "ERROR: raw/Raw found in source — the Html ADT has no Raw constructor"; exit 1; else echo "No raw usage"; fi
 	@echo "Checking for env reads outside App/Env.purs..."

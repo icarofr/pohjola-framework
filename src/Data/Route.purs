@@ -75,6 +75,47 @@ routeCodec Fr = root $ prefix "fr" $ G.sum
   }
 
 -- ============================================================================
+-- Navigation mode — a route-level fact
+-- ============================================================================
+
+-- | How a route must be navigated to.
+-- |
+-- | `Fragment` routes participate in the Alpine AJAX protocol: a click swaps
+-- | `#content` in place (see App.Alpine.spaLink) and the server may answer a
+-- | fragment request with a partial document.
+-- |
+-- | `FullDocument` routes must always be navigated with a real browser
+-- | navigation. This exists for routes that own browser state with a mount /
+-- | dispose lifecycle (ADR-010 browser islands): swapping `#content` out from
+-- | under such a route destroys the DOM with no teardown hook, leaking map
+-- | instances, timers, observers, and in-flight requests. Marking a route
+-- | `FullDocument` is what makes that impossible rather than merely discouraged
+-- | — `spaLink` degrades to a plain anchor and the router refuses to serve it
+-- | as a fragment.
+data Navigation
+  = Fragment
+  | FullDocument
+
+derive instance eqNavigation :: Eq Navigation
+
+instance showNavigation :: Show Navigation where
+  show = case _ of
+    Fragment -> "Fragment"
+    FullDocument -> "FullDocument"
+
+-- | Navigation mode per route. Exhaustive — adding a route constructor forces
+-- | a navigation decision here, which is the point: a new browser-heavy route
+-- | cannot silently inherit fragment navigation.
+navigationFor :: Route -> Navigation
+navigationFor = case _ of
+  Home -> Fragment
+  About -> Fragment
+  Contact -> Fragment
+  Legal -> Fragment
+  PostList -> Fragment
+  PostDetail _ -> Fragment
+
+-- ============================================================================
 -- URL generation (derived from codec)
 -- ============================================================================
 

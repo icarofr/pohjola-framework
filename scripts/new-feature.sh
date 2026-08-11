@@ -256,6 +256,11 @@ cat <<INSTRUCTIONS
 
       $NAME -> [ Home ]
 
+  Add to navigationFor (Fragment unless the route owns browser state with a
+  mount/dispose lifecycle — see ADR-010):
+
+      $NAME -> Fragment
+
   Add to allRoutes (if it should appear in the sitemap):
 
       allRoutes = [ Home, About, Contact, Legal, PostList, $NAME ]
@@ -276,7 +281,17 @@ if [[ "$TYPE" == "data" ]]; then
       -- in the case expression:
       $NAME -> $NAME.renderList cfg lang
 
-  ── 3. src/App/Data/I18n/Dictionary.purs ────────────────────────────────
+  ── 3. src/App/RoutePolicy.purs ─────────────────────────────────────────
+
+  Add to policyFor — how this route is cached/streamed. For a data-backed
+  page that can 404, use DynamicCached (streaming commits the status before
+  the data is known):
+
+      $NAME -> DynamicCached defaultTtlMs
+
+  There is no branch to add in Main.purs: handleRoute interprets the policy.
+
+  ── 4. src/App/Data/I18n/Dictionary.purs ────────────────────────────────
 
   Add a \`$lower\` record to BOTH en and fr dictionaries:
 
