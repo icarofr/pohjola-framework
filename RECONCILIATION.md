@@ -1,0 +1,257 @@
+# Reconciliation — accepted ADRs vs. the code that exists
+
+Produced after a full read of all 11 ADRs, all 8 convention docs, the FFI
+guide, `AGENT_CONTEXT.md`, the eval suite, CI, and the venom/Playwright test
+inventory.
+
+The finding that motivates this document: almost every defect in
+`CHALLENGES.md` traces back to **an accepted ADR describing a system slightly
+different from the one that exists** — not to code quality. The work is
+therefore reconciliation: for each conflict, decide whether the ADR or the code
+is right, then change the other one.
+
+Each decision below states the conflict, the options, a recommendation, and the
+reasoning. **Nothing here is implemented.** D1–D7 need sign-off first, because
+they determine what the code items even are.
+
+---
+
+## D1 — ADR-000's CSP statement contradicts its own addendum
+
+**Conflict.** `ADR-000:28` (Consequences) states the CSP is
+`script-src 'self' 'unsafe-inline' 'unsafe-eval'`. The addendum at `:69`
+records that `unsafe-inline` was dropped in favour of per-request nonces.
+`src/App/Server.purs:108` and `test/ContractSpec.purs:108` implement the
+addendum.
+
+**Options.**
+- (a) Update the Consequences section to match the addendum.
+- (b) Fold the addendum into the ADR body and rewrite it as one coherent
+  document, keeping a dated note of the original policy.
+
+**Recommendation: (b).**
+
+An ADR whose Consequences contradict its own addendum will keep misleading
+anyone who reads top-down — which is what agents do. The addendum is newer,
+correct, and better argued; it should *be* the decision rather than a
+postscript. The dated note preserves the history without leaving a false
+statement in the document.
+
+---
+
+## D2 — ADR-000's threat model cites a deleted mechanism
+
+**Conflict.** `ADR-000:42` states "The unsafe HTML constructor is gate-banned
+outside 6 allowlisted modules", and Vector A describes "an unsafe-HTML call
+inside an allowlisted module passing user-influenced data". That constructor
+was removed entirely in `ae78c5b8`; the gate now bans the *word* anywhere in
+`src/`, and GUARANTEES clause 4 states the ADT has no escape hatch. Vector A
+describes something structurally impossible.
+
+**Options.**
+- (a) Delete Vector A.
+- (b) Rewrite it as *closed — no such constructor exists*, preserving the
+  reasoning and the fact that it was considered.
+
+**Recommendation: (b).**
+
+Vector A being closed *by construction* is a stronger security claim than the
+ADR currently makes. Deleting it would lose the record that the vector was
+analysed. This is the repository's posture having improved without the
+documentation noticing.
+
+---
+
+## D3 — Vector B: closed by convention, not by construction
+
+**Conflict.** `ADR-000` names Vector B — "user data flowing into an Alpine
+constructor argument (currently doesn't happen, but `xData :: String -> Attr`
+accepts anything)" — and partially rests its acceptance of `unsafe-eval` on it:
+
+> The vector `unsafe-eval` amplifies (Vector B) is already closed by the
+> absence of user data in Alpine constructor arguments.
+
+Nothing structurally prevents Vector B. It is closed by convention only. This
+is the same issue reported as Medium #3 in `CHALLENGES.md`, which was filed
+without knowledge that the ADR had already named it.
+
+**Options.**
+- (a) Leave as-is; ensure no document claims a stronger boundary than exists.
+- (b) Close it structurally — an abstract expression type plus a **closed**
+  `Flag` sum type, so identifiers cannot carry expression syntax — then amend
+  ADR-000 to "closed by construction".
+
+**Recommendation: (b)**, with one correction to an earlier claim of mine.
+
+**Closing Vector B does not reopen the `unsafe-eval` decision.** Alpine's
+standard build evaluates *all* attribute expressions through `new Function()`
+regardless of how those expressions were constructed, and the CSP build cannot
+call `fetch`, which `prefetchHover` requires. That reasoning is untouched by
+this change. The benefit is narrower and still worth having: ADR-000 stops
+depending on a convention holding, and the guarantee becomes checkable by the
+compiler rather than by reviewer vigilance.
+
+A closed `Flag` type is preferred over validating strings: a `Maybe Flag` smart
+constructor pushes `Maybe` handling into views for no benefit, whereas a closed
+sum type is total, needs no validation, and matches how `Route` already works.
+
+---
+
+## D4 — ADR-007 documents `this.href`; the test suite forbids it
+
+**Conflict.** `ADR-007:27` documents `spaLink` as emitting
+`@mouseenter="fetch(this.href)"`. `test/ContractSpec.purs:407` asserts the
+rendered output **must not** contain `fetch(this.href)` and **must** contain
+`$el.href`, with a comment explaining the entity-escaping involved.
+
+**Options.**
+- (a) Amend the ADR to `$el.href`.
+- (b) Change the code to `this.href`.
+
+**Recommendation: (a), decisively.**
+
+`$el` is Alpine's documented element reference and is correct inside attribute
+expressions; `this` is not reliable there. The test is deliberate and reasoned.
+This is a one-word amendment that removes the sharpest form of drift in the
+repository — a test actively defending against its own ADR. Anyone
+implementing ADR-007 as written today gets a red build.
+
+---
+
+## D5 — ADR-007's `renderErrorFragment` does not exist (but the behavior does)
+
+**Conflict.** `ADR-007:45` names `renderErrorFragment` as the mitigation for
+streamed-status risk. No such function exists anywhere in the repository.
+
+**Verified:** the behavior it describes *does* exist under a different name.
+`renderListContent` (`src/App/Features/Posts/Page.purs:58-69`) returns
+`renderPostsError` — a `container` div, genuinely fragment-shaped — for
+non-2xx, decode failure, and network error alike, injected between the shell
+halves. The streaming error path works as the ADR intends.
+
+**Options.**
+- (a) Amend the ADR to name the real mechanism.
+- (b) Rename the code to match the ADR.
+
+**Recommendation: (a).**
+
+Nothing is broken. This is a naming ghost, not a missing feature — and
+mistaking it for a missing feature would produce a duplicate implementation of
+working behavior.
+
+**A separate, real bug surfaces here.** `handleFragment`'s error path returns a
+**full document** via `renderErrorPage`, so an Alpine AJAX fragment request
+that fails swaps an entire `<!DOCTYPE>` document into `#content`. This is a
+different code path from the streamed one. ADR-007's fragment-shaped-error
+principle is right; it was simply never applied to this second path. Tracked as
+work item W1 below.
+
+---
+
+## D6 — ADR-007's prefetch claim is not achievable as designed
+
+**Conflict.** `ADR-007:13` claims that moving to `?_frag=1` URL-based fragments
+"enables reliable browser-native prefetching". `renderPrefetch`
+(`src/App/Layout/Page.purs:143-149`) emits the plain `routeUrl`, and the
+comment above it argues the opposite position without amending the ADR.
+
+**Analysis — the code comment is correct.** `spaLink` navigation fetches the
+anchor's `href` *with the `x-alpine-request` header*, not the `?_frag=1` URL. A
+prefetched `?_frag=1` entry would therefore never be hit by a click. Making the
+click fetch `?_frag=1` would push that query string into the history entry,
+because `x-target.push` uses the href for both the fetch and the history state.
+
+**Options.**
+- (a) Amend ADR-007 to strike the browser-native-prefetch claim, keeping
+  `?_frag=1` for its other justified uses.
+- (b) Redesign `spaLink` so fragment URLs are prefetchable.
+
+**Recommendation: (a).**
+
+The claim is aspirational and unreachable with the current design. `?_frag=1`
+still earns its place — header-free fragment requests for `curl`, tests,
+non-header clients, and CDN-friendly caching that does not depend on `Vary`.
+Only the prefetch sentence should go.
+
+**This decision is entangled with the cache finding in the appendix.** Read
+that before signing off on D6.
+
+---
+
+## D7 — `server.md` propagates the stale CSP claim
+
+**Conflict.** `docs/conventions/server.md` states that the CSP allows
+`'unsafe-inline'` because "inline head scripts need inline". Nonces replaced
+that.
+
+**Recommendation:** update to match D1. Mechanical; no judgement required.
+
+---
+
+## Appendix — cache header measurement
+
+Run against a local production build (`make build`, Bun 1.4.0) with `curl`.
+
+**Every HTML response carries zero cache directives and zero validators** — no
+`Cache-Control`, `ETag`, `Last-Modified`, or `Expires`. Verified on `/en`,
+`/en/about`, `/en/posts`, `/en/posts/1`, and on fragment responses (both
+header-triggered and `?_frag=1`).
+
+For contrast, a static asset served by Bun's `routes: { dir }`:
+
+```
+last-modified: Tue, 11 Aug 2026 18:36:37 GMT
+etag: W/"23c16-6a7b6bb5"
+```
+
+Bun supplies validators automatically for files it serves; the hand-built PS
+responses get none. **The asymmetry is accidental, not a deliberate no-store
+policy** — which matters, because it means no one decided this.
+
+### Consequence, stated at two confidence levels
+
+**Near-certain — hover prefetch is wasted work.** `prefetchHover` issues a
+plain `fetch()`. A response with no freshness directive and no validator gives
+the browser nothing to store for reuse and nothing to revalidate against, so
+the subsequent Alpine AJAX click re-fetches from the network. The hover request
+does not save the click; it adds a request. For hovered links this roughly
+doubles requests rather than accelerating anything.
+
+**Uncertain — `<link rel="prefetch">` needs measurement.** Chromium keeps
+prefetched responses in a short-lived prefetch cache whose behavior for
+directive-less responses is not something to assert without observing it.
+
+### Why this is not yet measured in a browser
+
+The CDP-based measurement could not run on this machine: Chromium's system
+dependencies (`libx11-6`, `libxext6`) are absent and installing them requires
+`sudo`. A ready-to-run harness exists in the session scratchpad
+(`cache-check.spec.js` + `pw.config.js`) that counts responses during hover and
+click and reports `fromDiskCache` / `fromPrefetchCache` per response. It runs
+on any machine where the existing Playwright suite runs.
+
+**Recommendation:** promote that harness into `e2e/` as a permanent test before
+changing any cache headers, so the prefetch behavior becomes a regression check
+rather than a one-off observation. Adding `Cache-Control` without it would be
+changing a system nobody has measured.
+
+This finding outranks every item in `CHALLENGES.md`. A performance optimisation
+present on every navigation link, doubling requests instead of saving them, is
+a larger practical defect than any of the correctness items filed there.
+
+---
+
+## Derived work items (blocked on D1–D7)
+
+| # | Item | Depends on |
+|---|---|---|
+| W1 | Fragment-shaped error for `handleFragment`, plus a test that fragment responses never contain `<!DOCTYPE` | D5 |
+| W2 | `?_frag=1` tests: query-only, header-only, both, neither | D6 |
+| W3 | Promote the cache harness into `e2e/`, then decide cache headers on evidence | appendix |
+| W4 | `buttonLink` route-awareness — governed by no ADR; a straightforward gap | none |
+| W5 | Closed `Flag` type, landing together with the ADR-000 amendment | D3 |
+| W6 | `Vary` on streamed responses — deliberately deferred; W3 may change the right answer | D6, W3 |
+
+Suggested order: **W3 first.** It is measurement rather than change, and its
+result determines whether W6 and the cache-header question are worth doing at
+all.
