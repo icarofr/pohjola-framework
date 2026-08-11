@@ -29,9 +29,18 @@ safety via `isUnsafePath` (exact `..` / `\` segments rejected).
 ## Security headers
 
 All Response constructors carry security headers, asserted by ContractSpec.
-CSP allows `'unsafe-inline'` + `'unsafe-eval'` only for script-src (Alpine's
-build needs eval; inline head scripts need inline). ContractSpec pins the
-exact CSP string — widening it fails a test that demands justification.
+`script-src` is **nonce-based**: `'nonce-<random>' 'self' 'unsafe-eval'
+'strict-dynamic'`. There is no `unsafe-inline` in `script-src` — the two inline
+head scripts and the JSON-LD block carry a per-request nonce instead (`style-src`
+does still allow `'unsafe-inline'`). `'unsafe-eval'` remains because Alpine's
+standard build evaluates attribute expressions via `new Function()`; see ADR-000
+for why the CSP build is not used. ContractSpec pins the exact CSP string —
+widening it fails a test that demands justification.
+
+**No HTML response carries a `Cache-Control` header or a validator** (`ETag`,
+`Last-Modified`). Static files served by Bun's `routes: { dir }` do get them
+automatically. This asymmetry is not a decision anyone made — see
+`RECONCILIATION.md` (appendix) and `e2e/prefetch-cache.spec.js`.
 
 ## Streaming & fragments
 
@@ -39,8 +48,12 @@ exact CSP string — widening it fails a test that demands justification.
   (a `ReadableStream`). Page content streams as it resolves.
   `controller.close()` is guaranteed via `try/finally` even on enqueue
   failure. Status is always 200 (committed at shell time).
-- **Fragments**: The server detects fragment requests via `?_frag=1` query
-  parameter AND the `x-alpine-request` header. Fragment responses carry
+- **Fragments**: The server detects fragment requests via **either** signal —
+  the `?_frag=1` query parameter **or** the `x-alpine-request` header
+  (`isFragmentRequest` is a boolean OR). Both are supported deliberately per
+  ADR-007: Alpine AJAX sends the header, while `?_frag=1` gives a header-free
+  way to request a fragment (curl, integration tests, non-header clients) and a
+  cache key that does not depend on `Vary`. Fragment responses carry
   `Vary: x-alpine-request`. Fragments never stream (small, already fast).
 - **Static routes** (`Home`, `About`, `Contact`, `Legal`) and `PostDetail`
   (can 404) use `StringBody` — no streaming.

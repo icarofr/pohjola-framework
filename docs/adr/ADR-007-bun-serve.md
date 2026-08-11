@@ -10,7 +10,9 @@ The project originally decided to use the `node:http` API surface (implemented b
 However, several factors changed:
 1. **Bun 100% Commitment**: The project has committed fully to the Bun runtime, removing the need for Node.js portability.
 2. **Streaming SSR**: Lessons from Next.js and production deployments (spurs.icaro.fr) showed that streaming SSR is critical for perceived performance. `Bun.serve` provides native `ReadableStream` support, allowing the shell to arrive in ~5ms while data-backed content streams in.
-3. **Prefetching & Caching**: The `Vary` header approach for fragments proved fragile. Moving to `?_frag=1` URL-based fragments simplifies caching and enables reliable browser-native prefetching.
+3. **Prefetching & Caching**: The `Vary` header approach for fragments proved fragile. Moving to `?_frag=1` URL-based fragments gives fragments their own cache key, independent of `Vary`.
+
+   *Amended:* this originally also claimed `?_frag=1` "enables reliable browser-native prefetching". It does not, and cannot with the current `spaLink` design — see "Fragment prefetching (amended)" under Consequences.
 4. **Elysia Patterns**: Study of Elysia.js revealed idiomatic Bun patterns (e.g., `server.reload()`, zero-copy static serving) that are inaccessible via `node:http`.
 
 ## Decision
@@ -24,7 +26,7 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
 - **Type-Safe Prefetching**: 
     - `prefetchFor :: Route -> Array Route` provides a compile-time exhaustive list of routes to prefetch for any given page.
     - `renderPrefetch` emits `<link rel="prefetch">` tags for these routes.
-    - `spaLink` includes an `@mouseenter="fetch(this.href)"` attribute for aggressive hover-prefetching.
+    - `spaLink` includes an `@mouseenter="fetch($el.href, …)"` attribute for aggressive hover-prefetching, sending the `x-alpine-request` header so the response is a fragment. (Amended: this originally documented `fetch(this.href)`. `$el` is Alpine's element reference and is correct inside attribute expressions; `this` is not reliable there. `test/ContractSpec.purs` asserts `$el.href` and explicitly asserts the absence of `this.href`, so the ADR as originally written described something the test suite forbids.)
 - **Structured Data**: `renderJsonLd` provides XSS-safe JSON-LD for data-backed routes to improve SEO and social sharing.
 - **Zero-Copy Statics**: Use `Bun.file()` and the `routes: { dir }` configuration for kernel-level static file serving.
 - **View Transitions**: Enabled via a single CSS rule: `@view-transition { navigation: auto; }`.
@@ -40,9 +42,39 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
 ### Losses:
 - **Node Portability**: The app can no longer run on standard Node.js (already an accepted trade-off).
 
+### Fragment prefetching (amended)
+
+The Context section originally claimed `?_frag=1` "enables reliable
+browser-native prefetching". That is not achievable with the current design.
+
+`spaLink` navigation fetches the anchor's `href` **with the
+`x-alpine-request` header** — never the `?_frag=1` URL. A prefetched
+`?_frag=1` entry can therefore never be hit by a click. Making the click fetch
+`?_frag=1` would push that query string into the history entry, because
+`x-target.push` uses the href for both the fetch and the pushed state.
+
+`renderPrefetch` correctly emits the full `routeUrl`, and the comment above it
+identified this before the ADR was amended — a code comment silently overruling
+an accepted decision, which is its own problem.
+
+`?_frag=1` keeps its place for the reasons that do hold: header-free fragment
+requests for `curl`, integration tests, non-header clients, and a fragment cache
+key that does not depend on `Vary`.
+
+**Unresolved, and larger than it appears:** no HTML response carries a
+freshness directive or a validator, so the hover-prefetch optimisation may be
+storing nothing and the click may re-fetch every time — making `prefetchHover`
+net-negative on every navigation link. Measured headers and the reasoning are in
+`RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js` pins the current
+behavior. Decide cache headers on that evidence (W6), not by assumption.
+
 ### Risks:
 - **FFI Surface**: New security-critical code in the FFI layer. Mitigated by keeping the FFI minimal and subject to the `make gate` allowlist.
-- **Streaming Errors**: Once the shell is streamed (200 OK), the status code cannot be changed if a downstream data fetch fails. Mitigated by `renderErrorFragment` which replaces the loading state with an error UI.
+- **Streaming Errors**: Once the shell is streamed (200 OK), the status code cannot be changed if a downstream data fetch fails. Mitigated by rendering a fragment-shaped error into the stream body: `App.Features.Posts.Page.renderListContent` returns the feature's error view (`renderPostsError`) for non-2xx, decode failure, and network error alike, injected between the shell halves.
+
+  *Amended:* this originally named a function `renderErrorFragment`, which has never existed in the repository. The behavior it describes is real and works; only the name was wrong. Anyone reading the original text would reasonably conclude the mitigation was missing and build a duplicate.
+
+  **The principle is not applied everywhere it should be.** `App.Main.handleFragment` answers a failed Alpine AJAX fragment request with `renderErrorPage` — a complete `<!DOCTYPE>` document — which the client then swaps into `#content`. Fragment requests deserve fragment-shaped errors on that path too. Tracked as W1 in `RECONCILIATION.md`.
 - **API Stability**: `Bun.serve` is more volatile than `node:http`. Mitigated by the thin FFI wrapper.
 
 ## Elysia Lessons Adopted
