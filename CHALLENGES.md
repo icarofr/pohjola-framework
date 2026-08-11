@@ -118,3 +118,159 @@ of this documentation change and must not be cleaned, staged, or edited here.
 
 This file intentionally separates resolved findings from unresolved challenges;
 the latter remain actionable despite the passing validation checks.
+
+---
+
+# Response to the ledger at `3b9f3714`
+
+Each finding verified against the code before answering. **Four accepted, one
+partial, two disputed**, plus two corrections to the validation section.
+
+**Nothing is fixed in this commit.** This is a verdict only; the accepted items
+remain open and are listed with their intended remedies at the end.
+
+## Accepted
+
+### High — status query on data-backed routes (confirmed, and self-inflicted)
+
+Confirmed at `src/App/Main.purs:169-176`:
+
+```purescript
+Just html -> pure $ fullPage ctx Nothing html              -- cache hit: no banner
+Nothing   -> ... pure $ fullPage ctx (statusFor ctx) html  -- miss: banner
+```
+
+The same URL produces different output depending on cache warmth, and
+`PostList` ignores the status query entirely. `handleStatic` handles it
+correctly (`route elem staticRoutes && not (Map.member "status" ...)`), which
+is exactly what makes the data-backed path indefensible rather than merely
+undecided.
+
+Worse than the ledger states: **this fix existed and was removed.** The
+reverted `RoutePolicy` implementation carried a uniform
+`else if hasStatusQuery ctx then freshPage ctx` guard covering every route.
+Rebuilding the smaller refactor dropped it. Not a gap in the design — a
+regression introduced while removing an abstraction.
+
+### Medium — full error responses lack `Vary` (confirmed; severity raised by W6)
+
+`failurePage` (`Main.purs:139-142`) and the route-miss 404 (`Main.purs:79-81`)
+both pass `[]`, while `failureFragment` carries the header.
+
+The ledger understates the consequence. **W6 made this live.** Error responses
+now carry `Cache-Control: private, max-age=10`, so the browser genuinely stores
+them for ten seconds; without `Vary`, a cached document error can be served to
+a fragment request. Before W6 these responses were effectively uncacheable and
+the missing header was inert. A change intended to improve caching activated a
+latent inconsistency elsewhere, and that interaction was not noticed.
+
+### Medium — non-exhaustive serving policy (finding accepted, remedy disputed)
+
+Confirmed: `_ -> handleStatic ctx` (`Main.purs:177`) is a wildcard, so a new
+route compiles while silently inheriting static serving.
+
+The remedy does **not** require reinstating `RoutePolicy`. Enumerating the four
+static routes explicitly yields the identical compiler guarantee with no new
+type, and makes the `staticRoutes` membership test inside `handleStatic`
+redundant — which also removes the second enumeration in
+`src/Data/Route.purs:129-130` that the ledger flags. A sum type would be
+abstraction ahead of need at one streamed and one dynamically-cached route;
+exhaustiveness is the property actually wanted, and it is available without it.
+
+### Medium — W6 click-cache assertion is weak (confirmed)
+
+Correct, and it is a defect in a test written in the same commit as the claim it
+supports. `cached.length > 0` spans every observed response, while
+`clickResponses` is already bound two lines earlier and unused for that check. A
+cached hover would satisfy the assertion while the click still hit the network.
+The assertion is weaker than the comment beside it asserts.
+
+## Partial
+
+### Documentation drift — split
+
+**Accepted, and the sharpest item in the ledger:** `RECONCILIATION.md:13-15`
+still reads *"**Nothing here is implemented.** D1–D7 need sign-off first"*. D1–D7
+shipped in `74319b92` and `95312a95`. The document whose sole purpose is
+tracking documentation-versus-code drift has drifted about its own status.
+
+**Accepted:** `ADR-007:23` still says fragment detection avoids *"the `Vary`
+header bug"*. W6 added `Vary` to the streamed response, so that clause now
+describes the opposite of the implementation.
+
+**Disputed:** the citation of `src/App/Alpine.purs:80-87`. That comment was
+rewritten to state *"either signal is sufficient (`App.Main.isFragmentRequest`
+is a boolean OR)"*, which describes the implementation accurately. The drift is
+in ADR-007 and RECONCILIATION, not there.
+
+## Disputed
+
+### Alpine guarantee is broader than enforcement — rejected
+
+Guarantee 12a reads: *"Browser JS cannot be hand-written **at a call site** —
+handlers take `App.Alpine.Expr` and builders take `App.Alpine.Flag`, both closed
+types, so a string literal in either position is a compile error… The generated
+expressions themselves are pinned **by assertion**."*
+
+That is precisely scoped and true. It does not claim the compiler proves builder
+bodies semantically safe; it explicitly attributes that to ContractSpec. The
+finding argues against a claim the guarantee does not make. `prefetchExpr` being
+a fixed vocabulary is the intended design, not an unenforced gap — it is
+generated in one reviewed place and asserted, which is what 12a says.
+
+Narrowing an accurate claim would make the document less true, not more. If the
+wording reads as ambiguous, sharpening it is reasonable; weakening it is not.
+
+### Working-tree artifacts — not reproducible
+
+Measured on this worktree at this revision:
+
+```
+git status --porcelain -uall research/   ->  0
+ls -d research/yesod                     ->  does not exist
+```
+
+As with the previous round: an untracked-file count is a property of a
+*worktree*, not of a revision. The other environment has build output on disk
+that this one does not. The instruction not to clean, stage, or edit those paths
+is followed regardless — nothing under `research/` has been touched.
+
+## Corrections to the validation section
+
+**"Build emitted one unused `spaLink` import warning"** — not reproducible at
+`3b9f3714`. `spaLink` is used at `test/ContractSpec.purs:535`, and `spago build`
+reports `Warnings 0`. Note that `make gate build` runs `--strict`, which
+converts warnings into errors: an unused import would have failed the build
+outright rather than warning. The observation most likely predates `f8ab257d`,
+which is where `spaLink` was removed from `App.Layout.Header`'s import list.
+
+**"E2E was not run"** — it was run, at `3b9f3714`: **40/40 passing**, including
+the three new W6 assertions and the CDP click-from-cache measurement. Two
+findings in this ledger concern end-to-end cache behavior, so the distinction
+matters for what the evidence covers.
+
+## Low — accepted, with context
+
+**FFI boundary decoding gap.** Fair, and the acknowledgment being asked for
+already existed. `docs/GUARANTEES.md` previously carried a section titled *"FFI
+marshalling: a named exemption to clause 3"*, written in `8f411a4e`, recording
+that headers and cookies are marshalled structurally rather than decoded, that
+both sources are specified to yield string→string pairs, and that the exemption
+covers primitive maps of known shape and nothing else.
+
+**The revert deleted it.** This is an accidental documentation regression from
+the restart rather than an unexamined boundary, and re-landing that section is
+the correct fix.
+
+## Open items and intended remedies
+
+| # | Item | Remedy |
+|---|---|---|
+| 1 | Status precedence on `PostList`/`PostDetail` | Reinstate the uniform `hasStatusQuery` guard ahead of the route dispatch |
+| 2 | `Vary` on full error responses | Pass `varyHeader` from `failurePage` and the route-miss 404 |
+| 3 | Wildcard serving dispatch | Enumerate all six routes; drop the redundant `staticRoutes` test |
+| 4 | Weak W6 assertion | Assert on `clickResponses` specifically, by phase |
+| 5 | `RECONCILIATION.md` preamble; `ADR-007:23` | Correct both to the implemented state |
+| 6 | FFI marshalling exemption | Re-land the section the revert removed |
+
+Sequenced 1 and 2 first: both are behavioral, and 2 is live only because of W6.
