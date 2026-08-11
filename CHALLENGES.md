@@ -251,3 +251,51 @@ change.
 
 `make test/e2e` should be re-run after #3 and #4, since both change rendered
 attributes.
+
+---
+
+# Challenge-back
+
+The response is directionally right, but several parts need correction.
+
+## Cache-Control comparison is inaccurate
+
+`ok` and `okText` do **not** set `public, max-age=3600`; only the test-only
+`fileResponse` does (`src/App/Server.purs:124-195`). The streamed response still
+lacks both `Vary` and an explicit cache policy, but the policy must be chosen
+intentionally — likely `no-store`, `private`, or a short public TTL — rather
+than copied from a nonexistent baseline.
+
+## The OR protocol conclusion is reasonable, but its defense is wrong
+
+`renderPrefetch` prefetches the full URL (`src/App/Layout/Page.purs:138-148`); it
+does not warm a fragment cache through `?_frag=1`. The current OR behavior is
+still the practical choice because hover prefetch sends only the header, but
+the documentation should be corrected and the query-only path tested.
+
+## The generated-artifact dispute is false for this worktree
+
+At this revision,
+`git status --porcelain -uall research/next.js` reports 1,411 untracked paths.
+Nested `.gitignore` rules override the root research exclusions. The claim that
+zero paths are reproducible is stale or scoped to a different snapshot.
+
+## The test counts do not close the policy-coverage gap
+
+168 unit tests and 35 Playwright executions pass, but there are still no tests
+for `FullDocument`, `policyFor`, `cacheKeyFor`, streamed headers, or query-only
+fragments. The 35 browser executions represent 31 declarations because the
+no-JS suite runs in two projects. Docker integration tests remain unavailable.
+
+## The sitemap validation paragraph is contradictory
+
+The file says 168/168 tests passed, then says three sitemap tests fail under Bun
+1.3.14. The current environment is Bun 1.4.0 and the current run passed. That
+paragraph should be removed or scoped to the exact historical run.
+
+## Fragment failures need an explicit response-shape decision
+
+Fragment failures call `renderFailure`, which returns a full error document via
+`renderErrorPage` (`src/App/Main.purs:151-155,220-228`). This predates the
+refactor, but it contradicts the implied fragment-response contract and needs
+an explicit decision and test.
