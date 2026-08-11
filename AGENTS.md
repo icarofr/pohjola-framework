@@ -76,4 +76,6 @@
 - Output bundles to `dist-server/` — `dist/` is the public static root only.
 - Keep CSP at the pinned policy — widenings need an ADR (ContractSpec exact-string assertion).
 - The `Html` ADT has no general-purpose unescaped constructor; script/style contexts and `doctype` are explicit (`make gate`).
-- Express interactivity through `App.Alpine` constructors — raw Alpine strings fail ContractSpec.
+- Express interactivity through `App.Alpine` constructors. Attribute NAMES are enforced by ContractSpec;
+  expression PAYLOADS and flag identifiers are enforced by the compiler (`Expr` and `Flag` are closed),
+  so hand-written browser JS is a type error. Closes ADR-000 Vector B.

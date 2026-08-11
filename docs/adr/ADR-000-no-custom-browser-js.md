@@ -60,8 +60,30 @@ wall. The residual vectors CSP mitigates:
   entirely in `ae78c5b8`, so the vector is no longer merely unexercised — it is
   unrepresentable. Recorded rather than deleted so the analysis is not lost, and
   because it is a stronger claim than the one this ADR originally made.
-- **Vector B:** user data flowing into an Alpine constructor argument
-  (currently doesn't happen, but `xData :: String -> Attr` accepts anything).
+- **Vector B — closed by construction (amended).** This originally read "user
+  data flowing into an Alpine constructor argument (currently doesn't happen,
+  but `xData :: String -> Attr` accepts anything)" — i.e. closed by convention,
+  which is what made it a residual vector at all.
+
+  It is now closed by the type system, at both levels it needed to be:
+
+  - `App.Alpine.Expr` is abstract — the type is exported, its constructor is
+    not — so an expression can only come from a builder in that module. A
+    string literal where an `Expr` is expected is a type error.
+  - `App.Alpine.Flag` is a **closed sum type**, so the identifier inside a
+    generated expression cannot carry expression syntax either. Leaving the
+    flag name an open `String` would have reopened this vector through the one
+    slot the `Expr` wrapper does not cover: `setFlag "x; evil()" true` would
+    have rendered `x; evil() = true`.
+
+  Both halves are load-bearing; neither alone closes the vector.
+
+  **This does not change the `unsafe-eval` decision below.** Alpine's standard
+  build evaluates every attribute expression through `new Function()`
+  regardless of how that expression was constructed, and the CSP build still
+  cannot call `fetch`. What changes is the basis of the argument: the residual
+  risk `unsafe-eval` amplifies is now absent by construction rather than by
+  the convention of nobody passing user data in.
 
 ### Why `unsafe-eval` remains
 

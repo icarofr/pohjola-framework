@@ -10,7 +10,7 @@ module Test.ContractSpec where
 
 import Prelude
 
-import App.Alpine (contentTarget, spaLink)
+import App.Alpine (Flag(..), contentTarget, flagName, renderExpr, setFlag, spaLink, themeToggle, toggleFlag)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
@@ -363,6 +363,33 @@ spec = do
       let full = renderErrorPage "nonce123" En 500
       full `StrAssert.shouldContain` "<!DOCTYPE"
       full `StrAssert.shouldContain` "<html"
+
+  describe "Alpine seam — generated expressions (ADR-000 Vector B)" do
+    -- These are the JavaScript strings that reach the browser. Nothing else in
+    -- the stack can check them: a typo here compiles and fails at runtime.
+    -- The expressions are generated in one place precisely so they can be
+    -- pinned here.
+    it "setFlag renders a boolean assignment" do
+      renderExpr (setFlag MenuOpen false) `shouldEqual` "menuOpen = false"
+      renderExpr (setFlag MenuOpen true) `shouldEqual` "menuOpen = true"
+    it "toggleFlag inverts the same flag it assigns" do
+      renderExpr (toggleFlag LangMenuOpen) `shouldEqual` "open = !open"
+    it "flagName is injective — two flags cannot share an identifier" do
+      -- A collision would silently wire two unrelated controls to one piece of
+      -- state, which renders and tests fine until a user opens both.
+      flagName MenuOpen `shouldNotEqual` flagName LangMenuOpen
+    it "themeToggle persists the resolved class, not the pre-toggle state" do
+      -- Reading classList back AFTER toggling is what keeps localStorage and
+      -- the DOM in agreement; deriving it from the prior state would invert
+      -- the theme on reload.
+      renderExpr themeToggle `StrAssert.shouldContain` "classList.toggle('dark'); "
+      renderExpr themeToggle `StrAssert.shouldContain` "classList.contains('dark') ? 'dark' : 'light'"
+    it "aria-expanded is bound to the same flag x-show reads" do
+      -- Drift between these renders fine but reports a collapsed menu to
+      -- screen readers while it is visibly open.
+      html <- renderStaticPage Home En
+      html `StrAssert.shouldContain` "x-show=\"menuOpen\""
+      html `StrAssert.shouldContain` ":aria-expanded=\"menuOpen.toString()\""
 
   describe "Alpine seam — typed constructors" do
     it "no raw Alpine attribute strings outside App.Alpine" do
