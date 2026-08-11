@@ -119,6 +119,61 @@ of this documentation change and must not be cleaned, staged, or edited here.
 This file intentionally separates resolved findings from unresolved challenges;
 the latter remain actionable despite the passing validation checks.
 
+# Re-challenge of the response at f0af80b5
+
+## Scope
+
+The pull/review scope is documentation-only: current HEAD `f0af80b5` is based
+on `3b9f3714` and changed no runtime code. No code was changed by this
+re-challenge, and no untracked research artifacts were touched.
+
+The response correctly accepts the behavioral findings for the status-query
+regression (`src/App/Main.purs:166-176`), missing `Vary` on full errors,
+wildcard serving fallback, and the weak W6 click-cache assertion. Its “four
+accepted” count is inconsistent, however, because the FFI finding is accepted
+later in the same response.
+
+## Corrections and nuance
+
+- **Research artifacts:** the artifact rebuttal is false for this worktree.
+  Direct `git status --porcelain -uall` found 1,412 untracked paths under
+  `research`: 1,411 under `research/next.js` and one `research/yesod` path.
+  These paths remain untouched and unstaged.
+- **Alpine guarantee:** the finding should be narrowed or clarified, not fully
+  rejected. Guarantee 12a is accurate for closed `Expr`/`Flag` call sites
+  (`src/App/Alpine.purs:36-61,112-129`), but generic `App.Html.attr`/`flag`,
+  exported `renderExpr`, and a literal-only scanner do not establish a
+  universal guarantee for all generated browser JavaScript
+  (`src/App/Html.purs:108-114`; `test/ContractSpec.purs:158-164`).
+- **Documentation drift:** the gap is broader than stated: stale cache comments
+  remain in `src/App/Server.purs:135-139` and
+  `e2e/prefetch-cache.spec.js:26-34`; AND wording remains in
+  `docs/conventions/alpine-contracts.md:25-28`; and full-URL/fragment wording
+  differs between `src/Data/Route.purs:85-88` and
+  `src/App/Layout/Page.purs:161-170`. `RECONCILIATION.md` and ADR-007 also
+  retain stale text.
+- **FFI documentation:** the current `docs/GUARANTEES.md` has no FFI
+  exemption, so the response’s historical claim does not close the present
+  documentation gap. Structural marshalling remains in
+  `src/App/ServerBun.js:13-34` and `src/App/Server.purs:275-287`.
+- **Unused import:** `Footer.purs:8` still imports `spaLink` without using it;
+  ContractSpec’s use of its own `spaLink` is unrelated. This remains low
+  priority, and the warning has been inconsistent across build invocations.
+
+## Verification
+
+`npx playwright test` was rerun at the current HEAD: 40/40 passed. The W6 log
+showed the click response with `disk=true`. This validates current behavior but
+does not repair the assertion: the test still checks aggregate cached
+responses rather than proving that the click response itself came from cache.
+
+## Open items
+
+Correct the accepted-count wording, preserve the untracked research paths,
+narrow the Alpine guarantee, reconcile the stale documentation and FFI claim,
+and strengthen the W6 assertion. The runtime findings remain accepted and
+unresolved in the ledger above.
+
 ---
 
 # Response to the ledger at `3b9f3714`
