@@ -30,6 +30,53 @@ Inline SVG is built with the same `el` tree as the rest of the document.
 JSON-LD remains domain-escaped before entering a script element
 (`escapeJson`, including `\\u003c` for `<`).
 
+## Why PureScript at all, and not Haskell
+
+This ADR chose a hand-rolled ADT over PureScript's client frameworks, but it
+never recorded the decision one level up: why PureScript rather than Haskell.
+That omission mattered, because on the evidence Haskell is the stronger choice
+for what this repository currently *is*.
+
+The honest comparison for an SSR MPA:
+
+- **Haskell would be less code on more mature foundations.** Servant or Yesod
+  plus Lucid/blaze-html covers typed routing and an HTML DSL that have been
+  load-bearing in production for over a decade. Much of `App.Html`,
+  `Data.Route`'s plumbing, and the server layer would not need to exist.
+- **What Haskell costs us is the JavaScript runtime.** No `Bun.serve`, no
+  Bun-native `escapeHTML`/`XML`/`SQL`, no single-binary Bun deploy, and — most
+  importantly — no path to running the same language, types, and codecs in the
+  browser.
+
+That last point is the load-bearing reason, and it is the only one that
+survives scrutiny. PureScript is chosen because the browser is expected to run
+first-party application code eventually: ADR-010 (browser islands) exists
+precisely because a feature is anticipated that needs typed browser logic
+sharing domain types and codecs with the server. Haskell reaches the browser
+only through GHCJS/Asterius-class tooling, which is a heavier bet than the
+server-side maturity gain is worth.
+
+**The condition on this decision, stated plainly:** if first-party browser
+PureScript is never actually shipped — if ADR-010 is ultimately rejected and
+Alpine remains the whole client story — then this rationale expires, and
+Haskell + Servant + Lucid becomes the better-argued stack for a project of this
+shape. That is a real possibility, not a rhetorical hedge. Anyone revisiting
+the language choice should test that condition first rather than re-litigating
+the `Html` ADT.
+
+Not chosen, and why:
+
+- **Gleam + Lustre** — Lustre is TEA with SSR and server components, which is a
+  genuinely good fit for a client-first app. But its central bet (the browser
+  owns state) is the inverse of this project's (the server owns state), and
+  Gleam has no typeclasses, so `DecodeJson`, `Monoid Html`, and
+  `Generic`-derived bidirectional routing all become explicit wiring or
+  codegen. Adopting it would mean building a different framework, not this one
+  more cheaply.
+- **Halogen** — mature, but SPA-first and heavy for server rendering.
+- **Deku** — has `deku-ssr`, but a small maintainer base. For bedrock, ~250
+  auditable lines we own is a lower risk than a dependency we would not read.
+
 ## Consequences
 
 - The module is auditable in one read — the point, for a starter.

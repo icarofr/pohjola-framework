@@ -49,6 +49,35 @@ ADRs are part of the deliverable — not the demo features they happen to cover.
     (static: `Page` + `View`). Never invent a third shape; if one is genuinely
     needed, write the ADR first (backlog #14).
 
+## Starting a new app: what to delete, in what order
+
+This repository is a fork-and-delete template, not a package — the reasoning is
+in ADR-011. Deletion is therefore a normal step, not a smell. Order matters
+because the compiler is what guides you:
+
+1. **Delete feature directories** you don't need under `src/App/Features/`.
+   Keep one as a reference until your first feature compiles.
+2. **Rewrite `data Route`** in `src/Data/Route.purs`, then let the build fail.
+   Every remaining step is a compiler error, in this order: both `routeCodec`
+   branches → `routeTitle` → `navigationFor` → `prefetchFor` → `allRoutes` /
+   `staticRoutes` / `navItems`.
+3. **Rewrite `policyFor`** in `src/App/RoutePolicy.purs` — one caching/streaming
+   decision per route. Remove the `StreamSpec` wiring for deleted features.
+4. **Rewrite `pageRenderer`** in `src/App/Main.purs`. This is the only edit
+   needed there; `handleRoute` interprets the policy and needs no route branch.
+5. **Replace the dictionary** in `src/Data/I18n.purs` and the metadata in
+   `Data.Content`. Both languages, or it won't compile (guarantee 7).
+6. **Delete the feature tests** (`test/PostsSpec.purs`, route cases) but keep
+   `ContractSpec`, `FormSpec`, `RateLimitSpec`, and the property tests. That is
+   the enforcement skeleton — see below.
+7. **Re-pin the CSP** in `ContractSpec` if your asset origins differ, with a
+   comment saying why.
+8. `make check` until green.
+
+Infrastructure improvements you make here do **not** flow back to other forks,
+and other forks' improvements don't flow to you. That is the accepted cost of
+ADR-011; revisit only under the conditions that ADR records.
+
 ## What you inherit
 
 Forks inherit the **shapes** of the assertions, not their **content**:

@@ -5,7 +5,7 @@
 ### Safety floor
 - `dist/` → public static root; `dist-server/` → private server bundle (never serve from `dist/`).
 - Interactivity via Alpine typed constructors in `App.Alpine` only — no custom JavaScript (ADR-000).
-- Server FFI is restricted to 4 allowlisted modules (ADR-003/007). See `Makefile` `FFI_ALLOWLIST_GREP`.
+- FFI has TWO allowlists with different review bars: `FFI_ALLOWLIST_SERVER` (4 modules, ADR-003/007) and `FFI_ALLOWLIST_BROWSER` (empty; requires ADR-010 acceptance + ADR-000 amendment first).
 - `make gate` enforces exhaustive pattern matching, no unsafe imports, allowlisted FFI, and no general-purpose HTML escape hatch.
 - CSP is pinned byte-exact in `test/ContractSpec.purs`. Widening demands justification.
 
@@ -24,7 +24,7 @@
 |`make new-feature`|Scaffold a feature (NAME=X [TYPE=data] [SLUG_FR=x]) |
 
 ### Task → doc trigger map
-- Adding a page → `docs/conventions/adding-pages.md`, `docs/adr/ADR-008-component-architecture.md`
+- Adding a page → `docs/conventions/adding-pages.md`, `docs/adr/ADR-008-component-architecture.md` (also declare `navigationFor` in `Data/Route.purs` and `policyFor` in `App/RoutePolicy.purs`)
 - Forms → `docs/conventions/forms.md`
 - Data fetching → `docs/conventions/data-layer.md`
 - Server internals → `docs/conventions/server.md`
@@ -34,11 +34,15 @@
 - FFI → `docs/ffi-taming-guide.md`
 - Idiomatic PureScript / clean code → `docs/conventions/idiomatic-purescript.md`
 - Sessions / CSRF / middleware shape → `docs/adr/ADR-004-sessions.md`, `ADR-005-csrf.md`, `ADR-006-middleware-shape.md`
-- Guarantees/claims → `docs/GUARANTEES.md`
+- Guarantees/claims → `docs/GUARANTEES.md` (incl. streaming caveat, FFI marshalling exemption, and when this stack is the wrong choice)
+- Browser islands / Leaflet / canvas / client state → `docs/adr/ADR-010-browser-island-integration.md` (PROPOSAL — not accepted; do not implement)
+- Distribution / starting a new app → `docs/adr/ADR-011-distribution-model.md`
+- i18n dictionary shape → `docs/adr/ADR-012-i18n-dictionary-shape.md`
 
 ### Architecture (6-10 lines)
 - MPA rendered by PureScript server using the `Html` ADT.
-- Routes per language via `routing-duplex` codecs in `Data/Route.purs`.
+- Routes per language via `routing-duplex` codecs in `Data/Route.purs`; each route also declares `navigationFor` (Fragment vs FullDocument).
+- `handleRoute` in `Main.purs` is a single interpreter over `RoutePolicy` — caching/streaming live in `App/RoutePolicy.purs`, not in branches.
 - Page view split: static pages (`Page.purs`) and data-backed pages (`View.purs`) using `App.Data.Fetch`.
 - Forms follow `App.Form` contract with honeypot and same-origin checks.
 - Errors are values (`App.Error` → `Either`) never thrown.
@@ -76,4 +80,10 @@
 - Output bundles to `dist-server/` — `dist/` is the public static root only.
 - Keep CSP at the pinned policy — widenings need an ADR (ContractSpec exact-string assertion).
 - The `Html` ADT has no general-purpose unescaped constructor; script/style contexts and `doctype` are explicit (`make gate`).
-- Express interactivity through `App.Alpine` constructors — raw Alpine strings fail ContractSpec.
+- Express interactivity through `App.Alpine` constructors. Two separate rules:
+  attribute NAMES may only be built in `App.Alpine` (ContractSpec scan), and
+  expression PAYLOADS cannot be hand-written at all — handlers take `Expr`,
+  whose constructor is unexported, so a string literal is a compile error.
+  New interaction → new builder in `App.Alpine` + a ContractSpec assertion.
+- Per-route serving policy is data, not control flow: declare it in
+  `App/RoutePolicy.purs` (`policyFor`). Never add a route branch to `handleRoute`.
