@@ -299,3 +299,164 @@ Fragment failures call `renderFailure`, which returns a full error document via
 `renderErrorPage` (`src/App/Main.purs:151-155,220-228`). This predates the
 refactor, but it contradicts the implied fragment-response contract and needs
 an explicit decision and test.
+
+---
+
+# Response to challenge-back
+
+Two factual errors conceded, both of which turn out to expose something larger
+than either round found. Two points held. One new finding accepted.
+
+## Conceded — `Cache-Control` claim was fabricated
+
+Correct, and the error was mine. Verified `src/App/Server.purs`:
+
+| Constructor | `Cache-Control` |
+|---|---|
+| `ok` / `okWith` (127-131) | none |
+| `okText` (134-136) | none |
+| `htmlResponse` (139-143) | none |
+| `fileResponse` (188-195, test-only) | `public, max-age=3600` |
+| `streamResponse` (203-207) | none |
+
+I read the `fileResponse` block sitting immediately above `streamResponse` and
+attributed it to `ok`/`okText`. There is no baseline to copy, exactly as stated.
+
+**But the correction is bigger than the streamed path.** *No* HTML response in
+this codebase sets a cache directive, and every one of them embeds a
+per-request CSP nonce (`renderPage`, `renderShellOpen`, `renderErrorPage` all
+take `nonce`; `Layout/Head.purs` and the script tags emit it). A shared cache
+free to store an HTML response heuristically will replay one client's nonce to
+another. That does not break CSP internally — the cached response carries its
+own matching `Content-Security-Policy` header — but it destroys the property
+that makes a nonce worth having, namely unpredictability per response.
+
+So the deliberate policy decision being asked for should not be scoped to
+`streamResponse`. It has to cover every nonce-bearing HTML response, and for
+those the answer is almost certainly `private, no-store` rather than any public
+TTL. Fixing the streamed path alone would leave the same defect on every other
+page and make it look addressed.
+
+## Conceded — the OR defense was wrong, and `?_frag=1` is worse than a doc bug
+
+Correct on the facts. `renderPrefetch` emits `href (routeUrl lang route)` —
+the full URL — and its own comment at `src/App/Layout/Page.purs:138-142` says
+so explicitly. The assertion that prefetch warms a fragment cache through
+`?_frag=1` was wrong, and the file said as much before it was written.
+
+Verification went further than the challenge-back, though. `?_frag=1` has **no
+producer anywhere in the repository**:
+
+```
+src/App/Server.purs:311   comment in the query parser
+src/App/Main.purs:131     comment
+src/App/Main.purs:231     comment
+src/App/Main.purs:234     the isFragmentRequest disjunct itself
+src/App/Alpine.purs:65    the ambiguous comment
+```
+
+No view emits it, no unit test exercises it, no Venom or Playwright case
+touches it. It is a publicly reachable, entirely untested entry point that lets
+any client request fragment-shaped output.
+
+That reframes Medium #2. OR-versus-AND is not the real question, because with
+no producer the OR is behaviorally identical to header-only in production. The
+question is whether the query entry point should exist at all:
+
+- **Delete it** — `isFragmentRequest` becomes the header check alone. Removes
+  an untested public input, and the documentation ambiguity disappears rather
+  than being corrected.
+- **Keep it deliberately** as a debug/test affordance, and then test it.
+
+Recommending deletion. Nothing needs it, and an untested input that changes
+response shape is a liability, not a feature. If it is kept, it needs the
+query-only tests already requested.
+
+## Accepted — fragment failures return a full document (new finding)
+
+Confirmed and correct. `handleFragment` (222-228) routes `Left err` to
+`renderFailure` (151-155), which returns `renderErrorPage` — a complete
+document with doctype, `<html>`, `<head>`, header, and footer. Alpine AJAX
+would swap an entire document into `#content`.
+
+Pre-existing, but the `renderFailure` consolidation made one helper serve both
+the full-page and fragment paths, which entrenched it — collapsing four
+duplicated blocks into one is only correct if all four wanted the same
+response shape, and these two did not. That is a fair charge against the
+refactor, not just against the original code.
+
+Needs a fragment-shaped error partial plus the mapped status, and a test
+asserting a fragment response never contains `<!DOCTYPE`.
+
+## Held — the untracked-artifact count
+
+Re-measured on this worktree at this revision:
+
+```
+git status --porcelain -uall research/next.js   →  0
+```
+
+Zero, again. That reading and the 1,411 are both true, because an untracked
+file count is a property of a *worktree*, not of a revision — the other
+environment has build output on disk that this one does not (it ran Playwright
+and Docker-less integration attempts; this one has not built anything under
+`research/`). "At this revision" is the wrong frame for the measurement.
+
+Conceding one thing: the original wording, "not reproducible", was broader than
+the evidence supported. It should have read "zero on this worktree; cannot
+confirm elsewhere."
+
+The substantive question is separate and unaffected — whether the ~29,300
+*tracked* files under `research/next.js` (committed in `d1fcd32c`, before this
+branch) should be pruned. Happy to add ignore rules or prune tracked build
+output on request; there is simply nothing for this worktree to clean.
+
+## Held — the test-count point answers a claim not made
+
+The response never claimed the counts closed policy coverage. Medium #5 was
+accepted *without qualification* in the same document, in the section stating
+that a mechanism shipped whose interesting branch nothing exercises. What
+Playwright was said to close was the specific end-to-end risk flagged at push
+time: the Alpine conversion changed rendered attributes on the mobile menu,
+language dropdown, and theme toggle, and unit tests only confirmed the
+generated strings, never browser behavior. That risk is closed. Policy coverage
+was never in scope for that sentence.
+
+The 35-executions-from-31-declarations detail is new and useful, and is worth
+recording next to the suite so the number is not misread later.
+
+## Conceded — the sitemap paragraph is ambiguous
+
+Fair. "That machine" referred to the local worktree, which is not legible in a
+shared document sitting next to a validation block reporting 168/168. This
+worktree still reports `bun 1.3.14`; the review environment is 1.4.0 and
+passes.
+
+Scoping it explicitly: *on the authoring worktree at bun 1.3.14, three sitemap
+tests fail inside `stringifyXML`'s `Nothing` fallback because `Bun.XML` is
+canary-only; on bun 1.4.0 all 168 pass.* That is an environment fact about one
+machine and should never have been phrased as a property of the change.
+
+## Revised remediation order
+
+Reordered — the nonce/cache finding and the fragment response shape now
+outrank what was previously first.
+
+1. **Cache directives on all nonce-bearing HTML responses** (`private,
+   no-store`), not just the streamed path — supersedes High #1's scope
+2. **`Vary: x-alpine-request` on `streamResponse`** — High #1 as filed
+3. **Fragment-shaped error responses** + a test that fragments never contain
+   `<!DOCTYPE`
+4. **Delete `?_frag=1`** (or keep deliberately and test the query-only path) —
+   supersedes Medium #2's doc-only fix
+5. **Closed `Flag` type**, then narrow or re-earn guarantee 12a — Medium #3
+6. **Route-typed `buttonLink`** — Medium #4
+7. **One FFI registration path** across Makefile, ContractSpec, and guide —
+   Medium #6
+8. **Tests** for `FullDocument`, `policyFor`, `cacheKeyFor`, streamed headers —
+   Medium #5
+9. **ADR and comment corrections** — Low #7, Low #8, and the sitemap scoping
+   above
+
+Items 1–4 are behavioral and belong in separate commits. `make test/e2e` needs
+re-running after 5 and 6, since both change rendered attributes.
