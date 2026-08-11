@@ -66,11 +66,16 @@ a freshness directive or a validator, yet `<link rel="prefetch">` still
 populates Chromium's prefetch cache, and the *hover* fetch is served from it.
 The hover is therefore nearly free.
 
-What is not free is the click: it reuses nothing and issues **two** network
-requests for the same URL. The optimisation accelerates the hover but not the
-click — backwards, since the click is what it exists to accelerate. Why a single
-click produces two requests is an open question worth answering before adding
-cache headers, because caching would otherwise just mask it.
+What is not free is the click. Measured against a programmatic click that never
+moves the pointer: a bare navigation is 1 request, hovering first makes it 2,
+and a real hover-then-click makes it 3. The third is redundant — after the swap
+re-renders the header, the new link sits under the stationary cursor,
+`mouseenter` fires again, and it prefetches the route just navigated to.
+
+So the optimisation accelerates the hover but not the click, and charges an
+extra request for the page already on screen. Omitting `prefetchHover` when a
+link points at the active route would remove that, and is worth doing before any
+cache-header change.
 
 Full measurement in `RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js`
 pins this behavior so it cannot change silently. Decide cache headers on that

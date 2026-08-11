@@ -28,8 +28,8 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Route (Route(..), allLangs, allRoutes)
 import Data.Email (EmailAddress(..), mkEmailAddress)
 import Data.String.CodeUnits (fromCharArray, stripPrefix, toCharArray) as CodeUnits
-import Data.String.Common (split) as Common
-import Data.String.Pattern (Pattern(..))
+import Data.String.Common (split, replaceAll) as Common
+import Data.String.Pattern (Pattern(..), Replacement(..))
 import Data.Traversable (for)
 import Data.Tuple (Tuple(..), snd)
 import Effect (Effect)
@@ -204,8 +204,20 @@ findForeignImportsOutsideAllowlist root = do
             Left _ -> Nothing
         )
   pure (mapMaybe identity results)
-  where
-  ffiAllowlist = [ "src/App/ServerBun.purs", "src/App/FetchBun.purs", "src/App/Bun.purs", "src/App/Data/SQL.purs" ]
+
+-- | Modules permitted to carry `foreign import`.
+-- |
+-- | This list is duplicated in the Makefile's `FFI_ALLOWLIST_GREP`, because the
+-- | gate runs as grep before the compiler exists. Two sources of truth is a
+-- | drift risk, so "the FFI allowlist matches the Makefile gate" below asserts
+-- | they agree — adding a module to one and not the other fails the suite.
+ffiAllowlist :: Array String
+ffiAllowlist = [ "src/App/ServerBun.purs", "src/App/FetchBun.purs", "src/App/Bun.purs", "src/App/Data/SQL.purs" ]
+
+-- | The Makefile's allowlist pattern, escaped the way Make writes it:
+-- | `src/App/Bun.purs` → `^src/App/Bun\.purs`
+makefilePattern :: String -> String
+makefilePattern path = "^" <> Common.replaceAll (Pattern ".") (Replacement "\\.") path
 
 -- | Files in src/ (excluding App.Alpine) containing raw Alpine attribute strings.
 findRawAlpineOutsideAlpine :: String -> Aff (Array String)
@@ -339,6 +351,28 @@ spec = do
     it "nav links carry x-target.push pointing at contentTarget" do
       html <- renderStaticPage Home En
       html `StrAssert.shouldContain` "x-target.push=\"content\""
+
+  describe "FFI allowlist has one meaning" do
+    -- The gate greps the Makefile pattern; this spec scans with its own list.
+    -- Two representations of one contract drift silently unless something
+    -- compares them, and a module allowlisted in only one place is either an
+    -- unchecked foreign import or a false gate failure.
+    it "every allowlisted module appears in the Makefile gate pattern" do
+      mk <- readTextFile "Makefile"
+      case mk of
+        Left err -> StrAssert.shouldContain "" ("expected Makefile to be readable: " <> err)
+        Right content -> for_ ffiAllowlist \path ->
+          content `StrAssert.shouldContain` makefilePattern path
+    it "the Makefile gate pattern allows nothing beyond this list" do
+      mk <- readTextFile "Makefile"
+      case mk of
+        Left err -> StrAssert.shouldContain "" ("expected Makefile to be readable: " <> err)
+        Right content -> do
+          let
+            gateLine = fromMaybe "" $ find (\l -> length (Common.split (Pattern "FFI_ALLOWLIST_GREP :=") l) > 1)
+              (Common.split (Pattern "\n") content)
+            entries = length (Common.split (Pattern "^src/") gateLine) - 1
+          entries `shouldEqual` length ffiAllowlist
 
   describe "fragment responses are fragment-shaped" do
     -- A fragment response is swapped into #content by Alpine AJAX. If an error

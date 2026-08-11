@@ -237,10 +237,31 @@ That is backwards — the click is precisely what the optimisation exists to
 accelerate. The prefetch entry is consumed by the hover, and nothing makes the
 response storable for the click that follows.
 
-**Open question, not yet answered:** why does a single click produce two
-requests for the same URL? Worth understanding before adding cache headers,
-because if the duplicate is a bug in the navigation path then caching would
-merely mask it.
+**Answered.** Isolated by comparing a real mouse click against a programmatic
+one that never moves the pointer:
+
+| Scenario | Requests after the click |
+|---|---|
+| Programmatic click, pointer never moves | **1** — the navigation |
+| Hover, move pointer away, programmatic click | **2** — + the hover prefetch |
+| Real hover + real click | **3** — + a post-swap re-fire |
+
+A click necessarily follows a hover, so the hover fetch is inherent — that one
+is the optimisation working as designed.
+
+The third is not. After the AJAX swap re-renders the header, the new link lands
+under the stationary cursor, `mouseenter` fires again, and `prefetchHover`
+fetches **the route the user has just navigated to**. Every navigation pays one
+wholly redundant request for the page already on screen.
+
+**Proposed fix (not implemented):** `spaLink` already receives the target route,
+and `Header.render` already receives the current route. Omitting `prefetchHover`
+when the link points at the active route removes the redundant fetch without
+touching the caching question at all. Worth doing before W6, since it shrinks
+the problem W6 is meant to solve.
+
+`e2e/prefetch-cache.spec.js` pins the click cost at >= 2 requests, so if this is
+fixed the test fails and this document has to be updated — deliberately.
 
 This still outranks every item in `CHALLENGES.md` — a navigation optimisation
 that accelerates the hover but not the click, while issuing two requests per
