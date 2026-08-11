@@ -10,12 +10,6 @@ function shouldReadBody(method) {
   return method === "POST" || method === "PUT" || method === "PATCH";
 }
 
-// Structural marshalling only — headers and cookies are NOT decoded here.
-// That is a named exemption to GUARANTEES clause 3 ("decode at the boundary"),
-// justified in docs/GUARANTEES.md § "FFI marshalling": both sources are
-// specified to yield string→string pairs, so a decoder would restate the
-// runtime's own guarantee. The exemption covers primitive maps of known shape
-// and nothing else — anything structured or third-party still decodes.
 function toPsRequest(req, server, body) {
   const url = new URL(req.url);
   return {

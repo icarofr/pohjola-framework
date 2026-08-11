@@ -8,7 +8,7 @@ module App.Layout.Header where
 
 import Prelude
 
-import App.Alpine (ariaExpandedFlag, onClick, onClickOutside, onKeydownEscapeWindow, setFlag, spaLink, themeToggle, toggleFlag, xCloak, xDataFlag, xShowFlag, xShowNotFlag, xSync)
+import App.Alpine (bindAriaExpanded, onClick, onClickOutside, onKeydownEscapeWindow, spaLink, xCloak, xData, xShow, xSync)
 import App.Html (Attr, Html, ariaLabel, attr, class_, el, href, id_, text)
 import Data.Foldable (foldMap)
 import Data.I18n (Lang(..), dict, langTag)
@@ -24,7 +24,7 @@ render lang currentRoute =
       [ class_ "sticky top-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800" ]
       [ el "nav"
           [ id_ "nav"
-          , xDataFlag "menuOpen" false
+          , xData "{ menuOpen: false }"
           , xSync
           , class_ "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"
           , ariaLabel d.common.navAriaLabel
@@ -42,9 +42,9 @@ render lang currentRoute =
                   ]
               -- Mobile menu button
               , el "button"
-                  [ onClick (toggleFlag "menuOpen")
+                  [ onClick "menuOpen = !menuOpen"
                   , attr "aria-controls" "mobile-menu"
-                  , ariaExpandedFlag "menuOpen"
+                  , bindAriaExpanded "menuOpen.toString()"
                   , class_ "md:hidden inline-flex items-center justify-center p-2 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   , ariaLabel d.common.menuLabel
                   ]
@@ -54,11 +54,11 @@ render lang currentRoute =
               ]
           -- Mobile nav
           , el "div"
-              [ xShowFlag "menuOpen"
+              [ xShow "menuOpen"
               , xCloak
-              , onClickOutside (setFlag "menuOpen" false)
-              , onClick (setFlag "menuOpen" false)
-              , onKeydownEscapeWindow (setFlag "menuOpen" false)
+              , onClickOutside "menuOpen = false"
+              , onClick "menuOpen = false"
+              , onKeydownEscapeWindow "menuOpen = false"
               , class_ "md:hidden px-2 pb-3 pt-2 space-y-1 border-t border-slate-200 dark:border-slate-800"
               , id_ "mobile-menu"
               ]
@@ -82,7 +82,7 @@ render lang currentRoute =
 hamburgerIcon :: Html
 hamburgerIcon =
   el "svg"
-    [ xShowNotFlag "menuOpen"
+    [ xShow "!menuOpen"
     , class_ "h-6 w-6"
     , attr "fill" "none"
     , attr "viewBox" "0 0 24 24"
@@ -100,7 +100,7 @@ hamburgerIcon =
 closeIcon :: Html
 closeIcon =
   el "svg"
-    [ xShowFlag "menuOpen"
+    [ xShow "menuOpen"
     , xCloak
     , class_ "h-6 w-6"
     , attr "fill" "none"
@@ -194,10 +194,10 @@ renderLangToggle lang currentRoute =
   let
     d = dict lang
   in
-    el "div" [ xDataFlag "open" false, class_ "relative", onKeydownEscapeWindow (setFlag "open" false) ]
+    el "div" [ xData "{ open: false }", class_ "relative", onKeydownEscapeWindow "open = false" ]
       [ el "button"
-          [ onClick (toggleFlag "open")
-          , ariaExpandedFlag "open"
+          [ onClick "open = !open"
+          , bindAriaExpanded "open.toString()"
           , attr "aria-haspopup" "true"
           , attr "aria-controls" "lang-menu"
           , class_ "flex items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400"
@@ -207,9 +207,9 @@ renderLangToggle lang currentRoute =
           , chevronDownIcon
           ]
       , el "div"
-          [ xShowFlag "open"
+          [ xShow "open"
           , xCloak
-          , onClickOutside (setFlag "open" false)
+          , onClickOutside "open = false"
           , id_ "lang-menu"
           , class_ "absolute right-0 mt-2 w-32 rounded-md bg-white dark:bg-slate-800 shadow-lg ring-1 ring-black/5 dark:ring-slate-700 py-1"
           ]
@@ -225,7 +225,7 @@ renderLangToggle lang currentRoute =
 renderDarkToggle :: Lang -> Html
 renderDarkToggle lang =
   el "button"
-    [ onClick themeToggle
+    [ onClick "document.documentElement.classList.toggle('dark'); localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light')"
     , class_ "p-1.5 rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
     , ariaLabel (dict lang).common.darkModeToggle
     ]

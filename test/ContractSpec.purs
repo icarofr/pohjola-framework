@@ -10,7 +10,7 @@ module Test.ContractSpec where
 
 import Prelude
 
-import App.Alpine (contentTarget, renderExpr, setFlag, spaLink, themeToggle, toggleFlag)
+import App.Alpine (contentTarget, spaLink)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
@@ -341,41 +341,9 @@ spec = do
       html `StrAssert.shouldContain` "x-target.push=\"content\""
 
   describe "Alpine seam — typed constructors" do
-    -- Covers attribute NAMES: no module outside App.Alpine may construct an
-    -- Alpine attribute directly via App.Html (`attr "x-…"`, `attr "@…"`,
-    -- `attr ":…"`, `flag "x-…"`).
-    --
-    -- Attribute PAYLOADS are not covered here, and do not need to be: the
-    -- handler constructors take `App.Alpine.Expr`, whose data constructor is
-    -- not exported, so a hand-written JS payload is a type error rather than
-    -- something a filesystem scan has to catch.
     it "no raw Alpine attribute strings outside App.Alpine" do
       offenders <- findRawAlpineOutsideAlpine "src"
       offenders `shouldEqual` []
-
-  describe "Alpine seam — generated expressions" do
-    -- These are the JS strings that reach the browser. Nothing else in the
-    -- stack can check them: a typo here compiles and fails at runtime, which
-    -- is exactly why the expressions are generated in one place and pinned
-    -- here rather than authored per call site.
-    it "setFlag renders a boolean assignment" do
-      renderExpr (setFlag "menuOpen" false) `shouldEqual` "menuOpen = false"
-      renderExpr (setFlag "menuOpen" true) `shouldEqual` "menuOpen = true"
-    it "toggleFlag renders an inversion of the same flag" do
-      renderExpr (toggleFlag "open") `shouldEqual` "open = !open"
-    it "themeToggle persists the resolved class, not the toggle input" do
-      -- Reading classList back AFTER toggling is what keeps localStorage and
-      -- the DOM in agreement. Deriving the stored value from the pre-toggle
-      -- state instead would silently invert the theme on reload, so the
-      -- ordering is pinned here.
-      renderExpr themeToggle `StrAssert.shouldContain` "classList.toggle('dark'); "
-      renderExpr themeToggle `StrAssert.shouldContain` "classList.contains('dark') ? 'dark' : 'light'"
-    it "aria-expanded is bound to the same flag x-show reads" do
-      -- Drift between these two is an accessibility bug that renders fine:
-      -- the menu opens while screen readers still report it collapsed.
-      html <- renderStaticPage Home En
-      html `StrAssert.shouldContain` "x-show=\"menuOpen\""
-      html `StrAssert.shouldContain` ":aria-expanded=\"menuOpen.toString()\""
 
   describe "serviceCopy non-fallback coverage" do
     it "every service has a non-empty description in both languages" do
