@@ -61,12 +61,21 @@ an accepted decision, which is its own problem.
 requests for `curl`, integration tests, non-header clients, and a fragment cache
 key that does not depend on `Vary`.
 
-**Unresolved, and larger than it appears:** no HTML response carries a
-freshness directive or a validator, so the hover-prefetch optimisation may be
-storing nothing and the click may re-fetch every time — making `prefetchHover`
-net-negative on every navigation link. Measured headers and the reasoning are in
-`RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js` pins the current
-behavior. Decide cache headers on that evidence (W6), not by assumption.
+**Measured, and it is not what the headers suggest.** No HTML response carries
+a freshness directive or a validator, yet `<link rel="prefetch">` still
+populates Chromium's prefetch cache, and the *hover* fetch is served from it.
+The hover is therefore nearly free.
+
+What is not free is the click: it reuses nothing and issues **two** network
+requests for the same URL. The optimisation accelerates the hover but not the
+click — backwards, since the click is what it exists to accelerate. Why a single
+click produces two requests is an open question worth answering before adding
+cache headers, because caching would otherwise just mask it.
+
+Full measurement in `RECONCILIATION.md` (appendix); `e2e/prefetch-cache.spec.js`
+pins this behavior so it cannot change silently. Decide cache headers on that
+evidence (W6), not by assumption — reasoning from headers alone predicted the
+opposite of what the browser does.
 
 ### Risks:
 - **FFI Surface**: New security-critical code in the FFI layer. Mitigated by keeping the FFI minimal and subject to the `make gate` allowlist.

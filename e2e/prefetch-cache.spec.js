@@ -71,14 +71,36 @@ test('hover prefetch is not reused by the click', async ({ page, context }) => {
     `[prefetch-cache] responses during hover=${afterHover} ` +
       `total=${seen.length} servedFromCache=${cached.length}`
   );
+  seen.forEach((r, i) => {
+    const phase = i < afterHover ? 'load+hover' : 'click';
+    console.log(
+      `[prefetch-cache]   #${i} (${phase}) ${r.status} ${r.url} ` +
+        `disk=${r.fromDiskCache} prefetch=${r.fromPrefetchCache}`
+    );
+  });
 
   // The hover must actually issue a request — otherwise this test proves nothing.
   expect(afterHover, 'hover should trigger a prefetch request').toBeGreaterThan(0);
 
-  // CURRENT behavior: nothing is reused. Invert this when W6 lands.
+  // MEASURED: <link rel="prefetch"> populates Chromium's prefetch cache even
+  // though the response carries no Cache-Control and no validator, and the
+  // hover fetch is then served from it. So the hover is nearly free — the
+  // opposite of what reasoning from response headers alone predicted.
   expect(
     cached.length,
-    'No response should be served from cache today — see RECONCILIATION.md W6. ' +
-      'If this fails, cache headers changed and the prefetch story needs re-deciding.'
+    'Expected at least one response served from the prefetch cache. If this ' +
+      'fails, rel=prefetch stopped populating the prefetch cache and the ' +
+      'hover-prefetch optimisation is now pure overhead.'
+  ).toBeGreaterThan(0);
+
+  // MEASURED and NOT yet fixed: the click reuses nothing. Every click response
+  // comes from the network, because the prefetch cache entry was already
+  // consumed by the hover and nothing makes the response storable for reuse.
+  // This is the real defect — the click is what the optimisation exists to
+  // accelerate. Invert this assertion when W6 lands.
+  const clickResponses = seen.slice(afterHover);
+  expect(
+    clickResponses.filter((r) => r.fromDiskCache || r.fromPrefetchCache).length,
+    'Click responses are currently all network fetches — see RECONCILIATION.md W6.'
   ).toBe(0);
 });

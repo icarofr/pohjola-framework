@@ -159,10 +159,11 @@ themeToggle = Expr
 -- | Fetch this link's fragment on hover, sending the AJAX header so the server
 -- | answers with a fragment.
 -- |
--- | Note: whether the browser actually reuses this response for the subsequent
--- | click is unverified — no HTML response currently carries a freshness
--- | directive or validator. See RECONCILIATION.md and
--- | `e2e/prefetch-cache.spec.js`.
+-- | Measured behavior: this hover fetch is typically served from Chromium's
+-- | prefetch cache (populated by `renderPrefetch`'s `<link rel="prefetch">`),
+-- | so it is nearly free — but the click that follows still hits the network.
+-- | The optimisation currently helps the hover rather than the click. See
+-- | RECONCILIATION.md and `e2e/prefetch-cache.spec.js`.
 prefetchExpr :: Expr
 prefetchExpr = Expr
   ("fetch($el.href, {headers: {'" <> alpineRequestHeader <> "': 'true'}})")

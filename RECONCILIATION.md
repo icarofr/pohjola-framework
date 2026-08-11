@@ -208,36 +208,46 @@ Bun supplies validators automatically for files it serves; the hand-built PS
 responses get none. **The asymmetry is accidental, not a deliberate no-store
 policy** — which matters, because it means no one decided this.
 
-### Consequence, stated at two confidence levels
+### Consequence — MEASURED, and it corrected my reasoning
 
-**Near-certain — hover prefetch is wasted work.** `prefetchHover` issues a
-plain `fetch()`. A response with no freshness directive and no validator gives
-the browser nothing to store for reuse and nothing to revalidate against, so
-the subsequent Alpine AJAX click re-fetches from the network. The hover request
-does not save the click; it adds a request. For hovered links this roughly
-doubles requests rather than accelerating anything.
+The header evidence above led me to predict that hover prefetch was wasted work.
+**That prediction was wrong.** Measured in Chromium via CDP
+(`e2e/prefetch-cache.spec.js`, run in the official Playwright container):
 
-**Uncertain — `<link rel="prefetch">` needs measurement.** Chromium keeps
-prefetched responses in a short-lived prefetch cache whose behavior for
-directive-less responses is not something to assert without observing it.
+| # | Phase | Served from cache | What it is |
+|---|---|---|---|
+| 0 | page load | no | `<link rel="prefetch">` fetching `/en/posts` |
+| 1 | hover | **yes** (`fromDiskCache` + `fromPrefetchCache`) | hover fetch served from the prefetch cache |
+| 2 | click | no | network |
+| 3 | click | no | network |
 
-### Why this is not yet measured in a browser
+Two corrections fall out:
 
-The CDP-based measurement could not run on this machine: Chromium's system
-dependencies (`libx11-6`, `libxext6`) are absent and installing them requires
-`sudo`. A ready-to-run harness exists in the session scratchpad
-(`cache-check.spec.js` + `pw.config.js`) that counts responses during hover and
-click and reports `fromDiskCache` / `fromPrefetchCache` per response. It runs
-on any machine where the existing Playwright suite runs.
+1. **`<link rel="prefetch">` populates Chromium's prefetch cache even with no
+   `Cache-Control` and no validator.** The prefetch cache does not follow
+   ordinary HTTP cache-reuse rules here. Reasoning from response headers alone
+   predicted the opposite.
+2. **The hover fetch is nearly free** — it is served from that prefetch entry
+   rather than hitting the network. `prefetchHover` is not the overhead I
+   claimed.
 
-**Recommendation:** promote that harness into `e2e/` as a permanent test before
-changing any cache headers, so the prefetch behavior becomes a regression check
-rather than a one-off observation. Adding `Cache-Control` without it would be
-changing a system nobody has measured.
+**The real defect is the one neither the headers nor the ADR predicted: the
+click reuses nothing, and issues _two_ network requests for the same URL.**
+That is backwards — the click is precisely what the optimisation exists to
+accelerate. The prefetch entry is consumed by the hover, and nothing makes the
+response storable for the click that follows.
 
-This finding outranks every item in `CHALLENGES.md`. A performance optimisation
-present on every navigation link, doubling requests instead of saving them, is
-a larger practical defect than any of the correctness items filed there.
+**Open question, not yet answered:** why does a single click produce two
+requests for the same URL? Worth understanding before adding cache headers,
+because if the duplicate is a bug in the navigation path then caching would
+merely mask it.
+
+This still outranks every item in `CHALLENGES.md` — a navigation optimisation
+that accelerates the hover but not the click, while issuing two requests per
+click, is a larger practical defect than any correctness item filed there. But
+note how it was found: the characterization test caught my own incorrect
+prediction on its first real run. The lesson is the one this whole document is
+about — measure the system rather than reasoning about what its headers imply.
 
 ---
 
