@@ -1,0 +1,33 @@
+package:
+  name: deku-test
+  publish:
+    version: 0.9.24
+    license: "Apache-2.0"
+  dependencies:
+    - deku-core
+    - deku-css
+    - deku-dom
+  test:
+    dependencies:
+      - arrays
+      - control
+      - deku-core
+      - deku-dom
+      - deku-spa
+      - deku-ssr
+      - effect
+      - filterable
+      - foldable-traversable
+      - hyrule
+      - maybe
+      - prelude
+      - random
+      - record
+      - refs
+      - spec
+      - spec-node
+      - st
+      - tailrec
+      - tuples
+      - web-html
+    main: Test.Main

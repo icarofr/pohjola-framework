@@ -32,8 +32,21 @@ dist-server/
 # Deepwork state (orchestrator session files)
 .slim/deepwork/
 
-# Cloned research repos (dependency source inspection — not part of the starter)
-research/
+# Cloned research repos: keep source/docs, exclude nested metadata and generated
+# dependencies/build output from the research branch.
+research/**/.git/
+research/**/node_modules
+research/**/.spago
+research/**/output
+research/**/output-es
+research/**/dist
+research/**/dist-server
+research/**/.cache
+research/**/.next
+research/**/.turbo
+research/**/build
+research/**/target
+research/**/coverage
 
 # venom upstream source (vendored for reference — our tests live in venom/*.yml + venom/fixtures/)
 venom/.build/

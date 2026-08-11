@@ -1,0 +1,28 @@
+name: Unit test
+on: push
+jobs:
+  container-job:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18.x]
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            .spago
+            ${{ env.spago_global_cache }}
+            output
+          key: >-
+            ${{ hashFiles('package-lock.json') }}-
+            ${{ hashFiles('spago.yaml') }}
+      - name: Install purescript
+        run: npm i -g purescript@0.15.15
+      - name: Install
+        run: npm i
+      - name: Test
+        run: npm t

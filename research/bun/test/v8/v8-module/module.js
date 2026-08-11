@@ -1,0 +1,149 @@
+module.exports = debugMode => {
+  const nativeModule = require(`./build/${debugMode ? "Debug" : "Release"}/v8tests`);
+  return {
+    ...nativeModule,
+
+    test_v8_global() {
+      console.log("global initial value =", nativeModule.global_get());
+
+      nativeModule.global_set(123);
+      console.log("global after setting to 123 =", nativeModule.global_get());
+
+      nativeModule.global_set({ foo: 5, bar: ["one", "two", "three"] });
+      if (process.isBun) {
+        Bun.gc(true);
+      }
+      console.log("global after setting to object =", JSON.stringify(nativeModule.global_get()));
+
+      nativeModule.global_set(true);
+      console.log("global after setting to true =", nativeModule.global_get());
+    },
+
+    test_v8_function_template() {
+      const f = nativeModule.create_function_with_data();
+      if (process.isBun) {
+        Bun.gc(true);
+      }
+      console.log(f());
+    },
+
+    test_v8_function_template_set_class_name() {
+      const f = nativeModule.test_v8_function_template_set_class_name();
+      console.log("f.name =", f.name);
+    },
+
+    test_v8_define_own_property() {
+      const obj = nativeModule.test_v8_define_own_property();
+      for (const key of ["writable", "readonly", "hidden"]) {
+        const d = Object.getOwnPropertyDescriptor(obj, key);
+        console.log(key, "=", d.value, "writable =", d.writable, "enumerable =", d.enumerable, "configurable =", d.configurable);
+      }
+      console.log("enumerable keys =", JSON.stringify(Object.keys(obj).sort()));
+    },
+
+    test_v8_bigint() {
+      const big = nativeModule.test_v8_bigint();
+      console.log("typeof =", typeof big);
+      console.log("value =", big.toString());
+      console.log("is expected =", big === 123456789012345n);
+    },
+
+    test_v8_prototype_template() {
+      const inst = nativeModule.test_v8_prototype_template();
+      console.log("protoMethod() =", inst.protoMethod());
+      console.log("nativeProp =", inst.nativeProp);
+      console.log("protoMethod is own =", Object.prototype.hasOwnProperty.call(inst, "protoMethod"));
+    },
+
+    test_v8_function_call() {
+      function target(a, b, c) {
+        if (arguments.length === 0) return this && this.tag;
+        return a + 1;
+      }
+      const err = nativeModule.test_v8_function_call(target);
+      if (err) throw new Error(err);
+    },
+
+    test_v8_map() {
+      const map = new Map();
+      const ret = nativeModule.test_v8_map(map);
+      if (typeof ret === "string") throw new Error(ret);
+      console.log("size =", map.size);
+      console.log("has a =", map.has("a"));
+      console.log("has b =", map.has("b"));
+      console.log("get b =", map.get("b"));
+    },
+
+    test_v8_exception() {
+      try {
+        nativeModule.test_v8_exception();
+        console.log("did not throw");
+      } catch (e) {
+        console.log("caught", e.constructor.name, e.message);
+      }
+    },
+
+    print_native_function() {
+      nativeModule.print_values_from_js(nativeModule.create_function_with_data());
+    },
+
+    call_function_with_weird_this_values() {
+      for (const thisValue of [null, undefined, 5, "abc"]) {
+        const ret = nativeModule.return_this.call(thisValue);
+        console.log("typeof =", typeof ret);
+        if (ret == globalThis) {
+          console.log("returned globalThis");
+        } else if (ret instanceof String) {
+          console.log("returned boxed String:", ret.toString());
+        } else {
+          console.log("returned", ret);
+        }
+        console.log("constructor is", ret.constructor.name);
+      }
+    },
+
+    test_v8_object_get_set_exceptions() {
+      for (const key of [0, "key"]) {
+        for (const access of ["get", "set"]) {
+          const name = `perform_object_${access}_by_${typeof key == "number" ? "index" : "key"}`;
+          const nativeFunction = nativeModule[name];
+          if (typeof nativeFunction !== "function") throw new Error(name);
+
+          const normal = { [key]: 5 };
+          const accessor = {};
+          Object.defineProperty(accessor, key, {
+            [access](...args) {
+              throw new Error("exception from accessor");
+            },
+          });
+          const proxy = new Proxy(
+            {},
+            {
+              [access](...args) {
+                throw new Error("exception from proxy");
+              },
+            },
+          );
+          const readonly = {};
+          Object.defineProperty(readonly, key, { configurable: true, writable: false, enumerable: true, value: "bar" });
+
+          for (const [object, description] of [
+            [normal, "plain object"],
+            [accessor, "object with accessor that throws"],
+            [proxy, "proxy with handler that throws"],
+            [readonly, "plain object with readonly property"],
+          ]) {
+            console.log(`======\n${access} ${key} on ${description}`);
+            try {
+              nativeFunction(object, key, "foo");
+              console.log("did not throw");
+              if (object === normal || object === readonly) console.log("now value is", object[key]);
+            } catch (e) {
+              console.log(`threw: ${e.message}`);
+            }
+          }
+        }
+      }
+    },
+  };
+};

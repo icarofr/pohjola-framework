@@ -1,0 +1,13 @@
+I'm designing this framework from scratch. I have concerns about it:  
+
+1 First, DX. Article #1 touched me, on a user maintaining a huge codebase on his own, without TEA. Should I have adopted TEA from the start?  
+
+2 Maintainability. How convoluted is it to add a new model. Disregard PS familiarity. Also rate overall DX.  
+
+3 Islands architecture. Would adding something like Leaflet be a fight against the framework? How would it scale to a complex component without ending a convoluted mess? An ADR about it is written but TBD, mostly due to maintainability, don't want to end up with the most bespoke framework of all time where no dev would ever dare to touch.
+
+4 Runtime errors.  Are we at least as reliable as Elm? Is the lack of TEA a weak-ness? Disregard Bun canary, it will be pinned to 1.4  once released.
+
+5 Overall take of the framework and it's bedrock status for ALL my future apps from now on.  
+
+6. It's own existence. Should I have built it on top of Gleam/Lustre and accepted the tradeoffs? Or something already existing in the Haskell ecosystem? . Also you rewrote the articles, I want them verbatim.

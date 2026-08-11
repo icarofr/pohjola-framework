@@ -1,0 +1,40 @@
+{
+	"private": true,
+	"name": "purescript-deku",
+	"version": "0.9.13",
+	"description": "A friendly tree-like structure in the browser.",
+	"scripts": {
+		"clean": "rm -rf .spago output node_modules *.lock",
+		"build": "spago build",
+		"build:examples": "spago build -p examples",
+		"test": "spago build && jest && spago test",
+		"generate": "spago run -p codegen"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"devDependencies": {
+		"@babel/core": "^7.26.10",
+		"@babel/preset-env": "^7.26.9",
+		"babel-jest": "^29.7.0",
+		"bindings": "^1.5.0",
+		"esbuild": "^0.14.54",
+		"filter-console": "^0.1.1",
+		"headless-devtools": "^2.0.1",
+		"jest": "^29.7.0",
+		"jest-environment-jsdom": "^29.7.0",
+		"jquery": "^3.7.1",
+		"jsdom": "^22.1.0",
+		"jsdom-global": "^3.0.2",
+		"netlify-cli": "^8.19.3",
+		"pulp": "^16.0.2",
+		"purs-backend-es": "^1.4.3",
+		"purs-tidy": "^0.10.1",
+		"spago": "^0.93.43",
+		"test": "^0.6.0",
+		"tracealyzer": "^0.10.3"
+	},
+	"dependencies": {
+		"htmlparser2": "^9.1.0"
+	}
+}

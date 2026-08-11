@@ -1,0 +1,59 @@
+name: Run PR Tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PureScript toolchain
+        uses: purescript-contrib/setup-purescript@main
+
+      - name: Cache PureScript dependencies
+        uses: actions/cache@v4
+        with:
+          key: ${{ runner.os }}-spago-${{ hashFiles('**/*.dhall') }}
+          path: |
+            exercises/*/.spago
+            exercises/*/output
+
+      - name: Set up Node toolchain
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+
+      - name: Cache NPM dependencies
+        uses: actions/cache@v4
+        env:
+          cache-name: cache-node-modules
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-build-${{ env.cache-name }}-
+            ${{ runner.os }}-build-
+            ${{ runner.os }}-
+
+      - name: Install NPM dependencies
+        run: npm install purescript spago markdownlint-cli@0.37.0
+
+      - name: Run Build
+        run: ./scripts/buildAll.sh
+
+      - name: Run tests
+        run: ./scripts/testAll.sh
+
+      - name: Prepare exercises
+        run: ./scripts/prepareExercises.sh
+
+      - name: Run tests again
+        run: ./scripts/testAll.sh
+
+      - name: Run Markdown lint
+        run: npx markdownlint **/*.md

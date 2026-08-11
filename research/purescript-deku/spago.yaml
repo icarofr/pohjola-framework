@@ -1,0 +1,121 @@
+workspace:
+  packageSet:
+    registry: 58.0.0
+  # backend:
+  #   cmd: purs-backend-es
+  #   args:
+  #     - build
+  extraPackages:
+    tldr:
+      git: "https://github.com/mikesol/purescript-tldr.git"
+      ref: "7945d3f"
+      dependencies: [prelude]
+    hyrule:
+      git: "https://github.com/mikesol/purescript-hyrule.git"
+      # ref: "bf0833f"
+      ref: "v2.5.1"
+      dependencies:
+        - effect
+        - avar
+        - js-timers
+        - avar
+        - web-html
+        - unsafe-reference
+        - web-uievents
+    tidy:
+      repo: "https://github.com/natefaubion/purescript-tidy.git"
+      version: "v0.10.0"
+      dependencies:
+        - arrays
+        - dodo-printer
+        - foldable-traversable
+        - lists
+        - maybe
+        - ordered-collections
+        - partial
+        - prelude
+        - language-cst-parser
+        - strings
+        - tuples
+    dodo-printer:
+      repo: "https://github.com/natefaubion/purescript-dodo-printer"
+      version: "master"
+      dependencies:
+        - aff
+        - ansi
+        - arrays
+        - avar
+        - console
+        - "ansi"
+        - "arrays"
+        - "avar"
+        - "console"
+        - "control"
+        - "effect"
+        - "either"
+        - "exceptions"
+        - "foldable-traversable"
+        - "integers"
+        - "lists"
+        - "maybe"
+        - "minibench"
+        - "newtype"
+        - "node-buffer"
+        - "node-child-process"
+        - "node-fs"
+        - "node-os"
+        - "node-path"
+        - "node-process"
+        - "node-streams"
+        - "parallel"
+        - "partial"
+        - "prelude"
+        - "safe-coerce"
+        - "strings"
+        - "tuples"
+    tidy-codegen:
+      repo: "https://github.com/natefaubion/purescript-tidy-codegen"
+      version: "main"
+      dependencies:
+        - aff
+        - ansi
+        - arrays
+        - avar
+        - bifunctors
+        - console
+        - control
+        - dodo-printer
+        - effect
+        - either
+        - enums
+        - exceptions
+        - filterable
+        - foldable-traversable
+        - free
+        - identity
+        - integers
+        - language-cst-parser
+        - lazy
+        - lists
+        - maybe
+        - newtype
+        - node-buffer
+        - node-child-process
+        - node-fs
+        - node-path
+        - node-process
+        - node-streams
+        - ordered-collections
+        - parallel
+        - partial
+        - posix-types
+        - prelude
+        - record
+        - safe-coerce
+        - st
+        - strings
+        - tidy
+        - transformers
+        - tuples
+        - type-equality
+        - unicode

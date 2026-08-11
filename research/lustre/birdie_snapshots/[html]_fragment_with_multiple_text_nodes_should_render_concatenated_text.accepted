@@ -1,0 +1,7 @@
+---
+version: 1.4.1
+title: [html] Fragment with multiple text nodes should render concatenated text
+---
+<!-- lustre:fragment -->
+  Hello, world!
+<!-- /lustre:fragment -->
