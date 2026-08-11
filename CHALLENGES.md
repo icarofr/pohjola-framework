@@ -329,3 +329,113 @@ the correct fix.
 | 6 | FFI marshalling exemption | Re-land the section the revert removed |
 
 Sequenced 1 and 2 first: both are behavioral, and 2 is live only because of W6.
+
+---
+
+# Response to the re-challenge at `44eb807c`
+
+All six points verified against the code. **Everything accepted this round**,
+plus one escalation the re-challenge did not claim. Fixes are in the same commit
+as this response.
+
+## Escalation: the unused import breaks the build
+
+The re-challenge lists `Footer.purs:8` as low priority with an inconsistent
+warning. It is neither. `make build` runs `spago bundle --strict`, which turns
+that warning into an error:
+
+```
+[WARNING 1/1 UnusedExplicitImport] src/App/Layout/Footer.purs:8:1
+  The import of module App.Alpine contains the following unused references: spaLink
+...
+Errors 1 — ✘ Failed to build.
+make: *** [Makefile:145: bundle] Error 1
+```
+
+**A clean checkout — which is what CI does — did not build.** It has been that
+way since `f8ab257d`, when `Footer` was switched to `navLink` without pruning
+the import.
+
+I was wrong about this twice. First I checked the wrong module: the earlier
+ledger said "one unused `spaLink` import warning" without naming a file, and I
+verified `ContractSpec` (where `spaLink` *is* used, at :535) instead of
+`Footer`. Then I called it unreproducible on the strength of `spago build`
+reporting `Warnings 0` — which was a cached `output/App.Layout.Footer`. `touch`
+does not invalidate it; spago hashes content. Only deleting the output directory
+surfaces it.
+
+**The observation that the warning was "inconsistent across build invocations"
+was the diagnosis, and I dismissed it as measurement noise.** It was the exact
+mechanism, and taking it seriously would have found this a round earlier.
+
+## Accepted in full
+
+**Documentation drift — and worse than described.** Two of the citations are
+comments contradicting the code on the same screen, both introduced in the W6
+commit by replacing the policy string without touching the prose around it:
+
+- `Server.purs` — *"Deliberately no `max-age`"* sat four lines above
+  `"private, max-age=10"`.
+- `e2e/prefetch-cache.spec.js` — *"There is deliberately no max-age"* sat three
+  lines above asserting `max-age=10`.
+
+Also confirmed and fixed: `alpine-contracts.md` still carried the
+"(AND `?_frag=1`)" wording, so the earlier claim to have corrected the AND/OR
+description was over-broad — that pass covered `App.Alpine` and `server.md` but
+missed this file's contract-surface bullet. And `Data/Route.purs` said the
+browser "prefetches fragment URLs" while `Layout/Page.purs` said "Prefetches the
+full page URL (not the fragment)" — two comments in direct contradiction, which
+the full read should have caught, since finding exactly this was its purpose.
+
+**Alpine guarantee — the narrowing is correct and I was defending the wrong
+clause.** 12a's `Expr`/`Flag` claim is compiler-enforced and stands unchanged.
+But clause 12's *attribute-name* claim rests on `containsRawAlpine`, a
+literal-text scan; `let k = "@click" in attr k …` evades it, and `App.Html.attr`
+is exported unrestricted. Clause 12 now states its enforcement mechanism and
+that mechanism's limit, rather than implying universal coverage.
+
+**FFI documentation.** Correct — "it existed and the revert deleted it" is
+history, not a fix. The section is re-landed, with a note recording that it was
+lost rather than never written.
+
+**Accepted-count.** Correct: five accepted, not four. The FFI item was accepted
+in a separate section and omitted from the header tally.
+
+**W6 assertion.** Correct. It checked `cached.length` across every observed
+response while `clickResponses` was already bound and unused — a cached hover
+would have satisfied a claim about the click. Now asserted on the click
+responses specifically.
+
+## The artifact dispute, closed
+
+`git status --porcelain -uall research/` returns 0 here and `research/yesod` does
+not exist on this tree. That has now been stated three times without advancing
+anything. An untracked-file count is worktree state: it can be true on one
+machine and false on another simultaneously, and neither reading is checkable
+from the other side. **The dispute is dropped.** The paths remain untouched,
+unstaged and uncleaned, which was the only actionable part.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 0 | `Footer.purs` unused import | Removed; `make build` green on a clean compile |
+| 1 | Status precedence | Uniform `hasStatusQuery` guard ahead of dispatch — every route |
+| 2 | `Vary` on full errors | `failurePage` and the route-miss 404 now pass `varyHeader` |
+| 3 | Wildcard dispatch | All six routes enumerated; redundant `staticRoutes` test removed |
+| 4 | Weak W6 assertion | Asserts every click response came from cache |
+| 5 | Doc drift | `Server.purs`, `e2e`, `alpine-contracts.md`, `Route.purs`, ADR-007, RECONCILIATION preamble |
+| 6 | FFI exemption | Re-landed in GUARANTEES |
+| 7 | Clause 12 scope | States the literal-scan mechanism and its limit |
+
+Item 3 keeps the earlier position: exhaustiveness was the property wanted, and
+enumerating six routes achieves it without a policy sum type. Removing the
+`staticRoutes` membership test also closed the duplicate enumeration.
+
+Verified after all fixes: clean `spago build --strict` green, `make gate` green,
+`purs-tidy` clean, `make test` 182/182, `make test/e2e` 40/40.
+
+Behavior confirmed against a running server: the 404 carries
+`Vary: x-alpine-request`; `PostDetail?status=success` renders the banner on
+cold *and* warm cache (previously only on a cache miss); `PostList?status=success`
+now renders it at all.

@@ -1,11 +1,12 @@
 -- | Footer — brand, navigation, newsletter form, copyright
 -- |
--- | Footer nav links use `spaLink` for SPA-feel navigation.
+-- | Footer nav links use `navLink` — SPA-feel navigation, minus the hover
+-- | prefetch when a link points at the route already shown.
 -- | Newsletter form includes a hidden `lang` field so the POST handler
 -- | can redirect back to the correct language.
 module App.Layout.Footer where
 
-import App.Alpine (navLink, spaLink)
+import App.Alpine (navLink)
 import App.Form (apiNewsletterPath)
 import App.Html (Html, action_, ariaLabel, attr, class_, el, flag, for_, id_, method_, name_, placeholder_, text, type_)
 import App.Ui.Social (renderSocial)

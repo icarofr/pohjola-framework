@@ -22,7 +22,7 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
 ### Key Implementation Details:
 - **Tamed FFI**: All `Bun.serve` interactions are isolated in `App.ServerBun`. The FFI is thin (~100 lines), allowlisted in the Makefile, and documented.
 - **Streaming SSR**: `PostList` streams the HTML shell immediately via `StreamBody`, with content streaming as data resolves. The data layer uses Bun's native `fetch` (`App.FetchBun`) instead of `Affjax.Node` — `Affjax.Node`'s `node:http` compat layer hangs in forked fibers on Bun, preventing streaming.
-- **Fragment Detection**: Use `?_frag=1` query parameters and the `x-alpine-request` header to detect fragment requests, avoiding the `Vary` header bug.
+- **Fragment Detection**: A request is a fragment request when **either** `?_frag=1` is present **or** the `x-alpine-request` header is — `App.Main.isFragmentRequest` is a boolean OR. (Amended: this originally read "avoiding the `Vary` header bug". W6 added `Vary: x-alpine-request` to every HTML response including the streamed one, so fragment detection no longer avoids `Vary` — it complements it. `?_frag=1` still earns its place as a header-free way to request a fragment.)
 - **Type-Safe Prefetching**: 
     - `prefetchFor :: Route -> Array Route` provides a compile-time exhaustive list of routes to prefetch for any given page.
     - `renderPrefetch` emits `<link rel="prefetch">` tags for these routes.

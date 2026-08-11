@@ -107,29 +107,35 @@ test('the click is served from cache, not the network', async ({ page, context }
   // The hover must actually issue a request — otherwise this test proves nothing.
   expect(afterHover, 'hover should trigger a prefetch request').toBeGreaterThan(0);
 
-  // W6 outcome. The optimisation now does what it was designed to do: the
-  // CLICK is served from cache rather than the network.
+  const clickResponses = seen.slice(afterHover);
+
+  // W6 outcome, asserted on the CLICK specifically.
   //
-  // Getting here took three measurements, because reasoning from headers alone
-  // predicted the wrong answer twice:
+  // An earlier version checked `cached.length > 0` across every observed
+  // response, which a cached *hover* would have satisfied while the click still
+  // hit the network — a weaker check than the claim written beside it.
+  //
+  // Three measurements were needed to get here, because reasoning from the
+  // response headers alone predicted the wrong answer twice:
   //
   //   no Cache-Control      hover reused from prefetch cache, click hit network
-  //   private (no max-age)  nothing reused at all — explicit but never fresh,
-  //                         and no validator to revalidate against
+  //   private (no max-age)  nothing reused — explicit but never fresh, and no
+  //                         validator to revalidate against
   //   private, max-age=10   click served from disk cache  <- current
   //
   // `private` is required regardless: every HTML response embeds a per-request
   // CSP nonce, and a shared cache would replay one visitor's nonce to everyone.
   // The max-age is what makes the response reusable by the visitor's own
   // browser within the hover-to-click window.
+  const clickFromCache = clickResponses.filter(
+    (r) => r.fromDiskCache || r.fromPrefetchCache
+  );
   expect(
-    cached.length,
-    'Expected the click to be served from cache. If this fails, the cache ' +
-      'policy changed and hover prefetch is doing nothing — see ' +
-      'App.Server.htmlCacheControl and RECONCILIATION.md W6.'
-  ).toBeGreaterThan(0);
-
-  const clickResponses = seen.slice(afterHover);
+    clickFromCache.length,
+    'Every click response must come from cache — not merely some response in ' +
+      'the trace. If this fails the cache policy changed and hover prefetch is ' +
+      'doing nothing; see App.Server.htmlCacheControl and RECONCILIATION.md W6.'
+  ).toBe(clickResponses.length);
 
   // The post-swap re-fire is FIXED. It used to cost a third request: after the
   // AJAX swap re-rendered the header, the new link for the current route landed

@@ -132,11 +132,17 @@ withCsp nonce response =
 -- | the cached response carries its own matching header, but the defence it
 -- | provides would be hollow.
 -- |
--- | Deliberately no `max-age`: the browser may store the response for its own
--- | reuse, but nothing here claims it is fresh. Adding a max-age would let a
--- | click reuse the hover prefetch — a real gain, weighed against reusing one
--- | nonce for the whole window. That trade is recorded in RECONCILIATION.md
--- | (W6) and is not taken by default.
+-- | The `max-age` is load-bearing, and was established by measurement rather
+-- | than reasoning. `private` alone leaves the response explicit but never
+-- | fresh, with no validator to revalidate against — so nothing is reused, and
+-- | the hover prefetch becomes pure overhead. With ten seconds the visitor's
+-- | own browser serves the click from cache, which is what the prefetch was
+-- | always for.
+-- |
+-- | The trade: within that window one nonce is reused, for that visitor only.
+-- | Exploiting it requires already knowing the nonce, and learning it requires
+-- | reading the response — which same-origin policy prevents, and which would
+-- | permit immediate injection anyway. See RECONCILIATION.md "W6 outcome".
 -- |
 -- | This also settles ADR-007's worry that `Vary` "proved fragile": with
 -- | `private`, shared caches do not store these responses at all, so the CDN

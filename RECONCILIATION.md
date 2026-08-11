@@ -11,8 +11,13 @@ therefore reconciliation: for each conflict, decide whether the ADR or the code
 is right, then change the other one.
 
 Each decision below states the conflict, the options, a recommendation, and the
-reasoning. **Nothing here is implemented.** D1–D7 need sign-off first, because
-they determine what the code items even are.
+reasoning.
+
+**Status: D1–D7 were accepted and implemented** in `74319b92` (documentation
+reconciliation) and `95312a95` (D3, the closed `Flag` type). W1, W3, W4 and W6
+followed. This preamble previously read "Nothing here is implemented", which
+survived the implementation commits unchanged — the document whose purpose is
+tracking documentation-versus-code drift had drifted about its own status.
 
 ---
 

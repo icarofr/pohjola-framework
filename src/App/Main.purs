@@ -26,13 +26,13 @@ import App.RateLimit (RateLimiter, RateLimitVerdict(..), checkRateLimit, mkRateL
 import App.Server as Server
 import App.ServerBun (streamResponseImpl)
 import App.Sitemap (renderRobots, renderSitemap)
-import Data.Array (elem, filter, head)
+import Data.Array (filter, head)
 import Data.Either (Either(..))
 import Data.I18n (Lang, defaultLang, parseLang)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..), fromMaybe, isNothing)
-import Data.Route (Route(..), parseRoute, routeUrl, staticRoutes)
+import Data.Route (Route(..), parseRoute, routeUrl)
 import Data.String.Common (split, toLower)
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..))
@@ -78,7 +78,7 @@ handleGet cfg cache nonce headers query path = case path of
   [ "sitemap.xml" ] -> pure $ Server.okText "application/xml" (renderSitemap cfg.baseUrl)
   _ -> case parseRoute path of
     Just { lang, route } -> handleRoute { cfg, cache, nonce, lang, route, headers, query }
-    Nothing -> pure $ Server.htmlResponse (renderErrorPage nonce (langFromPath path) 404) [] 404
+    Nothing -> pure $ Server.htmlResponse (renderErrorPage nonce (langFromPath path) 404) [ varyHeader ] 404
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
 -- | wins when it carries a language prefix; unknown/prefixless paths fall
@@ -139,7 +139,7 @@ logRenderFailure ctx err =
 failurePage :: RequestCtx -> AppError -> Aff Server.Response
 failurePage ctx err = do
   logRenderFailure ctx err
-  pure $ Server.htmlResponse (renderErrorPage ctx.nonce ctx.lang (errorStatus err)) [] (errorStatus err)
+  pure $ Server.htmlResponse (renderErrorPage ctx.nonce ctx.lang (errorStatus err)) [ varyHeader ] (errorStatus err)
 
 -- | Fragment-shaped error response — a fragment request must never be answered
 -- | with a full document (ADR-007).
@@ -151,30 +151,40 @@ failureFragment ctx err = do
     [ varyHeader ]
     (errorStatus err)
 
--- | Handle route — returns full page for non-AJAX requests, fragment for AJAX.
--- | PostList streams: shell arrives immediately, content streams when data
--- | resolves via Bun's native fetch in the ReadableStream's async start.
--- | PostDetail can 404, so it can't stream (status committed at shell time).
--- | Fragment requests never stream (small, already fast).
+-- | Serve a route.
+-- |
+-- | Exhaustive over `Route` on purpose. The previous wildcard let a new route
+-- | compile while silently inheriting static serving; naming every route forces
+-- | a decision. This deliberately does NOT introduce a policy sum type — with
+-- | one streamed and one dynamically-cached route that would be abstraction
+-- | ahead of need, and exhaustiveness is the property actually wanted.
+-- |
+-- | PostList streams: the shell arrives immediately, content follows when the
+-- | upstream fetch resolves. PostDetail can 404, so it cannot stream — the
+-- | status is committed at shell time. Fragment requests never stream.
 handleRoute :: RequestCtx -> Aff Server.Response
 handleRoute ctx =
   if isFragmentRequest ctx.headers ctx.query then
     handleFragment ctx
+  else if hasStatusQuery ctx then
+    -- A form-status banner is per-request state. A cached body would drop it,
+    -- and a cached body carrying it would show one visitor's banner to the
+    -- next. This guard is uniform across every route: previously only the
+    -- static path checked it, so PostDetail rendered the banner on a cache miss
+    -- and silently dropped it on a hit — the same URL answering differently
+    -- depending on cache warmth.
+    freshPage ctx
   else case ctx.route of
+    Home -> cachedStaticPage ctx
+    About -> cachedStaticPage ctx
+    Contact -> cachedStaticPage ctx
+    Legal -> cachedStaticPage ctx
     PostList -> streamPostList ctx
-    PostDetail id -> do
-      let key = "post:" <> show id <> ":" <> show ctx.lang
-      mCached <- liftEffect $ lookupDynamic ctx.cache.dynamic key
-      case mCached of
-        Just html -> pure $ fullPage ctx Nothing html
-        Nothing -> do
-          result <- pageRenderer ctx.cfg ctx.route ctx.lang
-          case result of
-            Left err -> failurePage ctx err
-            Right html -> do
-              liftEffect $ insertDynamic ctx.cache.dynamic key html defaultTtlMs
-              pure $ fullPage ctx (statusFor ctx) html
-    _ -> handleStatic ctx
+    PostDetail _ -> cachedDynamicPage ctx
+
+-- | True when the request carries a form-status banner query.
+hasStatusQuery :: RequestCtx -> Boolean
+hasStatusQuery ctx = Map.member "status" ctx.query
 
 -- | Alpine AJAX fragment. Note the error path answers with a *fragment*, not a
 -- | full document: the client swaps this response into `#content`, so a
@@ -189,18 +199,36 @@ handleFragment ctx = do
     Right html ->
       pure $ Server.okWith [ varyHeader ] $ renderFragment ctx.lang ctx.route html
 
--- | Static page handler — renders the full page, returns StringBody.
--- | Cached per (route, lang) unless a form-status banner must render, which is
--- | per-request state a cached body would drop.
-handleStatic :: RequestCtx -> Aff Server.Response
-handleStatic ctx =
-  if ctx.route `elem` staticRoutes && not (Map.member "status" ctx.query) then do
-    mCached <- liftEffect $ lookupStatic ctx.cache.static ctx.route ctx.lang
-    case mCached of
-      Just html -> pure $ fullPage ctx Nothing html
-      Nothing -> renderThen ctx \html ->
-        liftEffect $ insertStatic ctx.cache.static ctx.route ctx.lang html
-  else renderThen ctx (const (pure unit))
+-- | Pure page cached per (route, lang) for the process lifetime.
+cachedStaticPage :: RequestCtx -> Aff Server.Response
+cachedStaticPage ctx = do
+  mCached <- liftEffect $ lookupStatic ctx.cache.static ctx.route ctx.lang
+  case mCached of
+    Just html -> pure $ fullPage ctx Nothing html
+    Nothing -> renderThen ctx \html ->
+      liftEffect $ insertStatic ctx.cache.static ctx.route ctx.lang html
+
+-- | Data-backed page cached under a TTL.
+cachedDynamicPage :: RequestCtx -> Aff Server.Response
+cachedDynamicPage ctx = do
+  let key = dynamicCacheKey ctx
+  mCached <- liftEffect $ lookupDynamic ctx.cache.dynamic key
+  case mCached of
+    Just html -> pure $ fullPage ctx Nothing html
+    Nothing -> renderThen ctx \html ->
+      liftEffect $ insertDynamic ctx.cache.dynamic key html defaultTtlMs
+
+-- | Dynamic-cache key, derived from `Show Route` rather than hand-built per
+-- | feature. The previous inline `"post:" <> show id <> ":" <> show lang` was
+-- | correct but unenforced — a second dynamic route could pick a colliding
+-- | prefix and serve one route's HTML for another. `Show Route` is injective
+-- | over the sum type, so distinct routes cannot collide.
+dynamicCacheKey :: RequestCtx -> String
+dynamicCacheKey ctx = show ctx.route <> ":" <> show ctx.lang
+
+-- | Render fresh, cache nothing.
+freshPage :: RequestCtx -> Aff Server.Response
+freshPage ctx = renderThen ctx (const (pure unit))
 
 -- | Render the page, hand the Html to `store` (which may cache it), respond.
 renderThen :: RequestCtx -> (Html -> Aff Unit) -> Aff Server.Response

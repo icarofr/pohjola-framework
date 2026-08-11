@@ -23,9 +23,11 @@ Three constants bind the server-fragment layer to the Alpine AJAX layer:
 - **`contentTarget`** — the DOM ID Alpine swaps on navigation (`"content"`).
   Pinned by ContractSpec: every rendered page must contain it.
 - **`alpineRequestHeader`** — the request header signalling AJAX navigation
-  (`"x-alpine-request"`). The server checks it (AND `?_frag=1`) to return a
-  fragment. Responses carry `Vary: x-alpine-request` so caches split full
-  pages from fragments.
+  (`"x-alpine-request"`). The server returns a fragment when **either** this
+  header is present **or** `?_frag=1` is in the query string —
+  `App.Main.isFragmentRequest` is a boolean OR, and both signals are supported
+  deliberately (ADR-007). Responses carry `Vary: x-alpine-request` so caches
+  split full pages from fragments.
 - **`data-page-title`** — attribute on fragment responses. The inline head
   scripts read it to sync the document title on navigation. ContractSpec
   pins its presence in rendered output.
