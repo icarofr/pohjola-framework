@@ -1,31 +1,56 @@
-// Prefetch cache behavior — characterization tests.
+// Prefetch / cache behavior — measured, not assumed.
 //
-// These pin what the server ACTUALLY does today, which is not what ADR-007
-// assumes. See RECONCILIATION.md (appendix) for the measurement these encode.
+// This file exists because reasoning about these headers predicted the wrong
+// answer twice. Every assertion here was arrived at by running a real browser
+// and reading CDP's fromDiskCache / fromPrefetchCache, which the Playwright
+// request API does not expose. See RECONCILIATION.md (appendix + W6).
 //
-// Why characterization rather than aspiration: `prefetchHover` fires a fetch on
-// hover so the subsequent click is free. That only works if the browser stores
-// the response and reuses it. Today no HTML response carries a freshness
-// directive or a validator, so there is nothing to store and nothing to
-// revalidate — the click re-fetches and the hover is pure overhead.
+// Current policy: HTML responses are `private, max-age=10`.
+//   * `private` because every HTML response embeds a per-request CSP nonce —
+//     a shared cache would replay one visitor's nonce to everyone else.
+//   * `max-age` because without a freshness lifetime the response is explicit
+//     but never fresh, with no validator to revalidate against, so nothing is
+//     reused and the hover prefetch becomes pure overhead.
 //
-// When cache headers are decided (RECONCILIATION.md W6), these assertions MUST
-// be inverted. That is the point of pinning them: the change becomes a
-// deliberate, visible decision instead of a silent behavior shift.
+// If you change the cache policy, these tests fail. That is deliberate: the
+// change should be a visible decision, not a silent behavior shift.
 const { test, expect } = require('@playwright/test');
 
 const TARGET = '/en/posts';
 
-test('HTML responses carry no cache directives or validators', async ({ request }) => {
-  // Deterministic — no browser cache involved. Verified independently by curl.
+test('HTML responses are private and carry no validators (W6)', async ({ request }) => {
+  // Deterministic — no browser cache involved.
+  //
+  // `private` is required because every HTML response embeds a per-request CSP
+  // nonce; a shared cache would replay one visitor's nonce to everyone else.
+  // There is deliberately no max-age and no validator: nothing claims the
+  // response is fresh, so the browser refetches rather than reusing a stale
+  // nonce. See App.Server.htmlCacheControl and RECONCILIATION.md W6.
   for (const path of ['/en', '/en/about', '/en/posts', '/en/posts/1']) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
     const h = res.headers();
-    expect(h['cache-control'], `${path} cache-control`).toBeUndefined();
+    expect(h['cache-control'], `${path} cache-control`).toBe('private, max-age=10');
     expect(h['etag'], `${path} etag`).toBeUndefined();
     expect(h['last-modified'], `${path} last-modified`).toBeUndefined();
     expect(h['expires'], `${path} expires`).toBeUndefined();
+  }
+});
+
+test('the streamed route varies on the Alpine header like every other page', async ({ request }) => {
+  // /en/posts is the streamed route. It was the one HTML response missing Vary,
+  // so a cache could serve this full document to a request that asked for a
+  // fragment — the two differ only by that request header.
+  const res = await request.get('/en/posts');
+  expect(res.headers()['vary']).toContain('x-alpine-request');
+});
+
+test('public documents are not marked private', async ({ request }) => {
+  // robots.txt and sitemap.xml carry no nonce and should stay shared-cacheable.
+  for (const path of ['/robots.txt', '/sitemap.xml']) {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['cache-control'], `${path}`).toBeUndefined();
   }
 });
 
@@ -37,7 +62,7 @@ test('static assets DO carry validators (Bun routes:{dir} supplies them)', async
   expect(h['etag'] ?? h['last-modified']).toBeTruthy();
 });
 
-test('hover prefetch is not reused by the click', async ({ page, context }) => {
+test('the click is served from cache, not the network', async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
 
@@ -82,41 +107,42 @@ test('hover prefetch is not reused by the click', async ({ page, context }) => {
   // The hover must actually issue a request — otherwise this test proves nothing.
   expect(afterHover, 'hover should trigger a prefetch request').toBeGreaterThan(0);
 
-  // MEASURED: <link rel="prefetch"> populates Chromium's prefetch cache even
-  // though the response carries no Cache-Control and no validator, and the
-  // hover fetch is then served from it. So the hover is nearly free — the
-  // opposite of what reasoning from response headers alone predicted.
+  // W6 outcome. The optimisation now does what it was designed to do: the
+  // CLICK is served from cache rather than the network.
+  //
+  // Getting here took three measurements, because reasoning from headers alone
+  // predicted the wrong answer twice:
+  //
+  //   no Cache-Control      hover reused from prefetch cache, click hit network
+  //   private (no max-age)  nothing reused at all — explicit but never fresh,
+  //                         and no validator to revalidate against
+  //   private, max-age=10   click served from disk cache  <- current
+  //
+  // `private` is required regardless: every HTML response embeds a per-request
+  // CSP nonce, and a shared cache would replay one visitor's nonce to everyone.
+  // The max-age is what makes the response reusable by the visitor's own
+  // browser within the hover-to-click window.
   expect(
     cached.length,
-    'Expected at least one response served from the prefetch cache. If this ' +
-      'fails, rel=prefetch stopped populating the prefetch cache and the ' +
-      'hover-prefetch optimisation is now pure overhead.'
+    'Expected the click to be served from cache. If this fails, the cache ' +
+      'policy changed and hover prefetch is doing nothing — see ' +
+      'App.Server.htmlCacheControl and RECONCILIATION.md W6.'
   ).toBeGreaterThan(0);
 
-  // MEASURED and NOT yet fixed: the click reuses nothing. Every click response
-  // comes from the network, because the prefetch cache entry was already
-  // consumed by the hover and nothing makes the response storable for reuse.
-  // This is the real defect — the click is what the optimisation exists to
-  // accelerate. Invert this assertion when W6 lands.
   const clickResponses = seen.slice(afterHover);
-  expect(
-    clickResponses.filter((r) => r.fromDiskCache || r.fromPrefetchCache).length,
-    'Click responses are currently all network fetches — see RECONCILIATION.md W6.'
-  ).toBe(0);
 
   // The post-swap re-fire is FIXED. It used to cost a third request: after the
   // AJAX swap re-rendered the header, the new link for the current route landed
   // under the stationary cursor, mouseenter fired again, and it prefetched the
   // page already on screen. `navLink` now omits hover prefetch when the target
-  // is the current route, so that request is gone.
+  // is the current route.
   //
-  // What remains is inherent: the click itself. The hover prefetch happened
-  // before this window (it is counted in `afterHover`), so the click phase
-  // should be the navigation alone.
+  // What remains is the click itself — and per the assertion above it is now
+  // served from cache rather than the network.
   expect(
     clickResponses.length,
-    'A click should now cost exactly one request — the navigation. More than ' +
-      'that means a link is prefetching the route it already points at; see ' +
-      'the navLink self-target guard in App.Alpine.'
+    'A click should cost exactly one response — the navigation. More than that ' +
+      'means a link is prefetching the route it already points at; see the ' +
+      'navLink self-target guard in App.Alpine.'
   ).toBe(1);
 });

@@ -37,10 +37,17 @@ standard build evaluates attribute expressions via `new Function()`; see ADR-000
 for why the CSP build is not used. ContractSpec pins the exact CSP string —
 widening it fails a test that demands justification.
 
-**No HTML response carries a `Cache-Control` header or a validator** (`ETag`,
-`Last-Modified`). Static files served by Bun's `routes: { dir }` do get them
-automatically. This asymmetry is not a decision anyone made — see
-`RECONCILIATION.md` (appendix) and `e2e/prefetch-cache.spec.js`.
+**Every nonce-bearing HTML response carries `Cache-Control: private,
+max-age=10`** (`okWith`, `htmlResponse`, `streamResponse` — see
+`App.Server.htmlCacheControl`). `private` because each response embeds a
+per-request CSP nonce and a shared cache would replay one visitor's nonce to
+everyone else; `max-age` because without a freshness lifetime the response is
+never reusable, which makes hover prefetch pure overhead. Both halves were
+established by measurement — see `RECONCILIATION.md` "W6 outcome" and
+`e2e/prefetch-cache.spec.js`.
+
+`okText` (robots.txt, sitemap.xml, healthz) is deliberately excluded: no nonce,
+genuinely public.
 
 ## Streaming & fragments
 

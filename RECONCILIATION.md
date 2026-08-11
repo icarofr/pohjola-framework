@@ -295,8 +295,75 @@ about — measure the system rather than reasoning about what its headers imply.
 | W3 | Promote the cache harness into `e2e/`, then decide cache headers on evidence | appendix |
 | W4 | `buttonLink` route-awareness — governed by no ADR; a straightforward gap | none |
 | W5 | Closed `Flag` type, landing together with the ADR-000 amendment | D3 |
-| W6 | `Vary` on streamed responses — deliberately deferred; W3 may change the right answer | D6, W3 |
+| W6 | ~~`Vary` on streamed responses~~ — **done**, plus the cache policy it depended on. See "W6 outcome" below | D6, W3 |
 
 Suggested order: **W3 first.** It is measurement rather than change, and its
 result determines whether W6 and the cache-header question are worth doing at
 all.
+
+
+---
+
+# W6 outcome — cache policy, decided by measurement
+
+**Result: `Cache-Control: private, max-age=10` on every nonce-bearing HTML
+response, plus the missing `Vary: x-alpine-request` on the streamed one.**
+
+Three measurements were needed, because reasoning about the headers predicted
+the wrong answer twice. Each row is a real Chromium run reading CDP's
+`fromDiskCache` / `fromPrefetchCache`:
+
+| Policy | Hover | **Click** |
+|---|---|---|
+| No `Cache-Control` (original) | served from prefetch cache | network |
+| `private` alone | network | network |
+| `private, max-age=10` | network | **served from disk cache** |
+
+The middle row is the one worth remembering. Adding `private` on its own — the
+obviously-correct security fix — made performance *worse*: an explicit
+directive with no freshness lifetime and no validator means the response is
+never fresh and cannot be revalidated, so nothing is reused and the hover
+prefetch becomes pure overhead. Shipping that alone would have been a
+regression justified by a security argument, and nobody would have noticed
+without the harness.
+
+The final row is what the prefetch design was always supposed to achieve and
+never had: the **click** — the thing the user waits on — comes from cache.
+
+## Why each part
+
+**`private` is not negotiable.** Every HTML response embeds a per-request CSP
+nonce (`renderPage`, `renderShellOpen`, `renderErrorPage`). A shared cache
+storing one would replay a single visitor's nonce to every other visitor. CSP
+would not break — the cached response carries its own matching header — but the
+guarantee would be hollow, since a nonce's whole value is being unpredictable
+per response.
+
+**`max-age=10` is the trade, and it is small.** Within that window the
+visitor's own browser reuses one nonce. That is only exploitable by an attacker
+who already knows the nonce, and knowing it requires reading the response —
+which same-origin policy already prevents, and which would let them inject
+immediately anyway. Ten seconds comfortably covers hover-to-click while
+bounding staleness on a mostly-static site.
+
+**`Vary` on the streamed route** was the originally-filed W6. `/en/posts` was
+the one HTML response missing it, so a cache could serve the full streamed
+document to a request that asked for a fragment — the two differ only by that
+request header.
+
+**This also settles ADR-007's `Vary`-is-fragile worry.** With `private`, shared
+caches do not store these responses at all, so the CDN mishandling that
+motivated the concern cannot arise. `Vary` now only guards the browser's own
+cache, which handles it correctly.
+
+**`okText` is deliberately untouched.** robots.txt, sitemap.xml, and healthz
+carry no nonce and are genuinely public; marking them `private` would cost
+shared caching for no benefit.
+
+## Pinned
+
+`e2e/prefetch-cache.spec.js` asserts the exact policy string, that the click is
+served from cache, that the streamed route varies on the Alpine header, and
+that public documents are *not* marked private. ContractSpec asserts the
+constructors carry it. Changing the policy fails both suites — deliberately, so
+it is a visible decision rather than a silent shift.

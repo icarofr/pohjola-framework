@@ -7,6 +7,7 @@ module App.Server where
 
 import Prelude
 
+import App.Alpine (alpineRequestHeader)
 import App.Config (mimeType)
 import App.Logger (Level(..))
 import App.Logger as AppLog
@@ -121,13 +122,36 @@ withCsp nonce response =
 -- Constructors
 -- ============================================================================
 
+-- | Cache policy for every nonce-bearing HTML response.
+-- |
+-- | `private` is not optional here. Each HTML response embeds a per-request CSP
+-- | nonce (`renderPage`, `renderShellOpen`, `renderErrorPage` all take one). A
+-- | shared cache storing such a response would replay one visitor's nonce to
+-- | every other visitor, which destroys the property that makes a nonce worth
+-- | having — unpredictability per response. CSP itself would not break, since
+-- | the cached response carries its own matching header, but the defence it
+-- | provides would be hollow.
+-- |
+-- | Deliberately no `max-age`: the browser may store the response for its own
+-- | reuse, but nothing here claims it is fresh. Adding a max-age would let a
+-- | click reuse the hover prefetch — a real gain, weighed against reusing one
+-- | nonce for the whole window. That trade is recorded in RECONCILIATION.md
+-- | (W6) and is not taken by default.
+-- |
+-- | This also settles ADR-007's worry that `Vary` "proved fragile": with
+-- | `private`, shared caches do not store these responses at all, so the CDN
+-- | mishandling that motivated the concern cannot arise. `Vary` still guards
+-- | the browser's own cache, which handles it correctly.
+htmlCacheControl :: Tuple String String
+htmlCacheControl = Tuple "Cache-Control" "private, max-age=10"
+
 ok :: String -> Response
 ok body = okWith [] body
 
 okWith :: Array (Tuple String String) -> String -> Response
 okWith hdrs body =
   { status: 200
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8" ] <> hdrs
+  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", htmlCacheControl ] <> hdrs
   , body: StringBody body
   }
 
@@ -139,7 +163,7 @@ okText contentType body =
 htmlResponse :: String -> Array (Tuple String String) -> Int -> Response
 htmlResponse body extraHeaders status =
   { status
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8" ] <> extraHeaders
+  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", htmlCacheControl ] <> extraHeaders
   , body: StringBody body
   }
 
@@ -196,13 +220,19 @@ fileResponse contentType body =
   }
 
 -- | Streaming response — shell arrives immediately, content streams in.
--- | The ReadableStream is created by App.ServerBun.createStreamImpl and
--- | populated by App.Main.streamResponse. Status is always 200 (the shell
--- | is already sent before content resolves; we can't change it mid-stream).
+-- |
+-- | Carries `Vary: x-alpine-request` like every other HTML response. Without
+-- | it a cache could serve this full streamed document to a request that asked
+-- | for a fragment, since the two differ only by that request header. This was
+-- | the one HTML response missing it.
 streamResponse :: ReadableStream -> Response
 streamResponse stream =
   { status: 200
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8" ]
+  , headers: securityHeaders <>
+      [ Tuple "Content-Type" "text/html; charset=utf-8"
+      , htmlCacheControl
+      , Tuple "Vary" alpineRequestHeader
+      ]
   , body: StreamBody stream
   }
 

@@ -92,6 +92,10 @@ hasHeader key headers = any (\(Tuple k _) -> k == key) headers
 cspValue :: Array (Tuple String String) -> Maybe String
 cspValue headers = snd <$> find (\(Tuple k _) -> k == "Content-Security-Policy") headers
 
+-- | Extract the Cache-Control value from a response.
+cacheControl :: Response -> Maybe String
+cacheControl response = snd <$> find (\(Tuple k _) -> k == "Cache-Control") response.headers
+
 -- | Assert a response carries the non-negotiable security headers (excluding
 -- | CSP, which is injected per-request by `serve` via `withCsp`).
 checkSecurityHeaders :: Response -> Aff Unit
@@ -397,6 +401,24 @@ spec = do
       let full = renderErrorPage "nonce123" En 500
       full `StrAssert.shouldContain` "<!DOCTYPE"
       full `StrAssert.shouldContain` "<html"
+
+  describe "nonce-bearing HTML is never shared-cached (W6)" do
+    -- Every HTML response embeds a per-request CSP nonce. A shared cache
+    -- storing one would replay a single visitor's nonce to everyone else,
+    -- leaving CSP structurally intact but hollow. `private` is the guard.
+    it "okWith carries Cache-Control: private" do
+      cacheControl (okWith [] "<p>x</p>") `shouldEqual` Just "private, max-age=10"
+    it "htmlResponse carries Cache-Control: private" do
+      cacheControl (htmlResponse "<p>x</p>" [] 500) `shouldEqual` Just "private, max-age=10"
+    it "no HTML response is publicly cacheable" do
+      -- The exact string is pinned above; this guards the property that matters
+      -- even if the max-age is later tuned.
+      for_ [ ok "<p>x</p>", okWith [] "<p>x</p>", htmlResponse "<p>x</p>" [] 404 ] \r ->
+        (cacheControl r >>= CodeUnits.stripPrefix (Pattern "private")) `shouldNotEqual` Nothing
+    it "robots.txt and sitemap.xml are NOT marked private" do
+      -- okText serves nonce-free public documents; marking them private would
+      -- stop shared caches serving them for no benefit.
+      cacheControl (okText "text/plain" "User-agent: *") `shouldEqual` Nothing
 
   describe "nav links never prefetch the page already shown" do
     -- After an AJAX swap the header re-renders, and the link for the current
