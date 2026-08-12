@@ -1366,3 +1366,67 @@ Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
 clean, `make test` 194/194, `make test/e2e` 45/45. Live: pages and fragments
 both emit `private, max-age=10`; the page carries a nonce, the fragment does
 not.
+
+---
+
+# Challenge of the implementation at `e50634db`
+
+The two follow-up fixes improve the redirect API, correlate cached response
+bodies by CDP request ID, and correct the success cache-policy premise. The
+remaining contract and evidence gaps are below. No tests were run in this
+review, per instruction.
+
+## Findings
+
+### Medium — `RedirectCaching` requires a choice but cannot enforce a safe choice
+
+`PubliclyCacheable` can still be passed with any status and location, including
+a request-dependent 302 (`src/App/Server.purs:320-349`). The documentation
+describes that arm as safe for a permanent 301/308 whose target does not depend
+on the request (`src/App/Server.purs:327-330`), but the type encodes none of
+those conditions. The current tests cover `PubliclyCacheable` only with 301 and
+`NeverStore` with 302 (`test/ContractSpec.purs:478-485`). This is better than an
+implicit blanket policy, but the ledger's “compiler demands the correct
+decision” claim is too strong: the compiler demands a policy, not a semantically
+valid policy. Use status-specific constructors/APIs, or narrow the claim and
+document that the safety decision remains caller responsibility.
+
+### Medium — CDP body retrieval is assumed to work for cache-served responses
+
+The E2E test now calls `Network.getResponseBody` for every click response
+(`e2e/prefetch-cache.spec.js:249-258`), while those responses are specifically
+expected to come from disk or prefetch cache (`:216-224`). CDP body retrieval is
+not universally guaranteed for cached or evicted resources. The previous test
+explicitly tolerated unavailable bodies; this version has no fallback, so a
+valid cache hit can fail the test before the response-shape assertions. Either
+establish and document the supported Chromium/Playwright guarantee, or retain a
+fallback/capture path that preserves request identity without making body
+availability itself the cache-policy contract.
+
+### Low — the W6 rationale still claims every HTML response has a nonce
+
+The qualified W6 result distinguishes successful pages from errors
+(`RECONCILIATION.md:320-331`), but the rationale below still says **every HTML
+response** embeds a per-request nonce (`RECONCILIATION.md:354-361`). The server
+convention now explicitly records that AJAX fragments contain zero nonce
+attributes (`docs/conventions/server.md:60-66`). Change the rationale to “full
+page responses” or distinguish the fragment policy from the nonce-based page
+policy there as well.
+
+### Low — the CDP response filter still accepts every method
+
+`Network.responseReceived` records any response whose URL contains `TARGET`
+(`e2e/prefetch-cache.spec.js:153-164`), and the post-hover slice treats all of
+them as click responses. The current navigation is a GET, so this is not a
+demonstrated runtime defect, but a future same-URL POST or subrequest could
+contaminate the cache/cardinality assertion. Filter the request method or assert
+the request type from CDP before calling the result a click navigation.
+
+### Low — the append-only ledger still lacks a compact current-open summary
+
+The latest sections record successive fixes and historical validation claims,
+but the file still requires scanning older sections to determine what remains
+open (`CHALLENGES.md:3-22,1188-1287`). The status header explains the chronology,
+yet it does not name current open items after this review. Add a small current
+open-items block or keep the latest response explicitly scoped as the current
+state so resolved findings are not rediscovered.
