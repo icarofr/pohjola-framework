@@ -37,17 +37,32 @@ standard build evaluates attribute expressions via `new Function()`; see ADR-000
 for why the CSP build is not used. ContractSpec pins the exact CSP string —
 widening it fails a test that demands justification.
 
-**Every nonce-bearing HTML response carries `Cache-Control: private,
-max-age=10`** (`okWith`, `htmlResponse`, `streamResponse` — see
-`App.Server.htmlCacheControl`). `private` because each response embeds a
-per-request CSP nonce and a shared cache would replay one visitor's nonce to
-everyone else; `max-age` because without a freshness lifetime the response is
-never reusable, which makes hover prefetch pure overhead. Both halves were
-established by measurement — see `RECONCILIATION.md` "W6 outcome" and
-`e2e/prefetch-cache.spec.js`.
+There are **two** HTML cache policies, not one. An earlier version of this
+section claimed a single policy covering every nonce-bearing response, which
+stopped being true once errors split off — and error pages are nonce-bearing
+HTML, so the claim was false in exactly the case it was broadest about.
 
-`okText` (robots.txt, sitemap.xml, healthz) is deliberately excluded: no nonce,
-genuinely public.
+| Responses | Policy | Constructor |
+|---|---|---|
+| Successful pages, incl. streamed | `private, max-age=10` | `okWith`, `ok`, `streamResponse` (`htmlCacheControl`) |
+| Errors (4xx/5xx) | `no-store` | `htmlErrorResponse`, `notFound`, `methodNotAllowed`, `internalError`, `tooManyRequests` (`errorCacheControl`) |
+| Redirects | caller declares `NeverStore` or `PubliclyCacheable` | `redirect`, `redirectVary` (`redirectCachePolicy`) |
+| robots.txt, sitemap.xml, healthz | none — no nonce, genuinely public | `okText` |
+| Static files (test-only path) | `public, max-age=3600` | `fileResponse` |
+
+`private` on successful pages because each embeds a per-request CSP nonce and a
+shared cache would replay one visitor's nonce to everyone else; `max-age`
+because without a freshness lifetime the response is never reusable, which makes
+hover prefetch pure overhead. Both halves were established by measurement — see
+`RECONCILIATION.md` "W6 outcome" and `e2e/prefetch-cache.spec.js`.
+
+`no-store` on errors because a transient 5xx must never answer a retry from
+cache. Redirects require an explicit choice at the call site, so a future
+permanently-cacheable 301 cannot silently inherit the transient policy.
+
+The policy header is emitted **last** in every constructor: the Bun bridge
+applies headers with `Headers.set` in iteration order, so a caller-supplied
+`Cache-Control` in `extraHeaders` cannot replace it.
 
 ## Streaming & fragments
 

@@ -304,10 +304,10 @@ about — measure the system rather than reasoning about what its headers imply.
 | # | Item | Depends on |
 |---|---|---|
 | ~~W1~~ | ~~Fragment-shaped error for `handleFragment`~~ — **done** (`df7c1040`), and later extended to the route-miss 404, which W1 did not reach because that path runs before a `Route` exists | D5 |
-| W2 | `?_frag=1` tests: query-only, header-only, both, neither | D6 |
-| W3 | Promote the cache harness into `e2e/`, then decide cache headers on evidence | appendix |
-| W4 | `buttonLink` route-awareness — governed by no ADR; a straightforward gap | none |
-| W5 | Closed `Flag` type, landing together with the ADR-000 amendment | D3 |
+| ~~W2~~ | ~~`?_frag=1` tests~~ — **done**: all four combinations asserted, with status/Content-Type/Vary, in `e2e/prefetch-cache.spec.js` | D6 |
+| ~~W3~~ | ~~Promote the cache harness~~ — **done** (`b7ff183b`); the evidence it produced decided W6 | appendix |
+| ~~W4~~ | ~~`buttonLink` route-awareness~~ — **done** (`adc57cec`) | none |
+| ~~W5~~ | ~~Closed `Flag` type + ADR-000 amendment~~ — **done** (`95312a95`) | D3 |
 | W6 | ~~`Vary` on streamed responses~~ — **done**, plus the cache policy it depended on. See "W6 outcome" below | D6, W3 |
 
 *(Superseded: W3 ran first as suggested, and W6 followed on its evidence. Both
@@ -320,7 +320,15 @@ of how the sequence was chosen.)*
 # W6 outcome — cache policy, decided by measurement
 
 **Result: `Cache-Control: private, max-age=10` on every nonce-bearing HTML
-response, plus the missing `Vary: x-alpine-request` on the streamed one.**
+*success* response, plus the missing `Vary: x-alpine-request` on the streamed
+one.**
+
+*(Later qualified: errors are also nonce-bearing HTML and carry `no-store`
+instead — a transient 5xx must never answer a retry from cache. Redirects
+require an explicit `RedirectCaching` choice. The unqualified "every
+nonce-bearing HTML response" wording above was accurate when written and false
+once the error split landed; the full table is in
+`docs/conventions/server.md`.)*
 
 Three measurements were needed, because reasoning about the headers predicted
 the wrong answer twice. Each row is a real Chromium run reading CDP's

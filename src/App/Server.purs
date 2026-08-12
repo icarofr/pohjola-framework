@@ -18,7 +18,8 @@ module App.Server
   , Response
   , ErrorStatus
   , errorStatusCode
-  , unErrorStatus
+  , RedirectCaching(..)
+  , redirectCachePolicy
   , securityHeaders
   , cspWithNonce
   , withCsp
@@ -226,10 +227,6 @@ newtype ErrorStatus = ErrorStatus Int
 errorStatusCode :: Int -> ErrorStatus
 errorStatusCode n = ErrorStatus (if n >= 400 && n <= 599 then n else 500)
 
--- | The wrapped status, for tests and response construction.
-unErrorStatus :: ErrorStatus -> Int
-unErrorStatus (ErrorStatus n) = n
-
 -- | Cache policy for error responses: never store them.
 -- |
 -- | Emitted **last** in every error constructor. The Bun bridge applies headers
@@ -278,23 +275,46 @@ internalError :: Response
 internalError =
   { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Internal Server Error" }
 
-redirect :: Int -> String -> Response
-redirect status location = redirectVary status location []
+-- | Whether a redirect may be stored by a cache. Required at every call site.
+-- |
+-- | The previous version baked `no-store` into the generic constructor, which
+-- | was correct for both existing callers and wrong as an API: a future 301 or
+-- | 308 is permanently cacheable by definition and would have silently
+-- | inherited the opposite policy. That is the same defect — a public generic
+-- | constructor carrying a policy justified only by today's callers — that
+-- | `ErrorStatus` was introduced to remove from `htmlErrorResponse`, so it is
+-- | removed the same way: the decision becomes an argument the compiler
+-- | demands.
+data RedirectCaching
+  = NeverStore
+  -- ^ Must be re-evaluated per request. The root redirect is deliberately a
+  -- 302 because the language choice depends on `Accept-Language`; a stored copy
+  -- would pin one visitor's language for everyone reusing it, the exact outcome
+  -- the 302 exists to avoid. The form 303 carries a `?status=` banner, which is
+  -- per-request state by the same argument as `htmlCacheControl`.
+  | PubliclyCacheable
 
--- | Redirects are `no-store` too, decided rather than defaulted.
--- |
--- | The root redirect is deliberately a 302 because the language choice must be
--- | re-evaluated per request (`App.Main.redirectRoot`); a stored copy would pin
--- | one visitor's `Accept-Language` for everyone reusing it, which is the exact
--- | outcome the 302 was chosen to avoid. The form 303 carries a `?status=`
--- | banner that is per-request state by the same argument as
--- | `htmlCacheControl`.
--- |
+-- ^ Safe to store — a permanent redirect (301/308) whose target does not
+-- depend on the request.
+
+derive instance eqRedirectCaching :: Eq RedirectCaching
+
+-- | The header a redirect emits for its declared caching intent. Both arms are
+-- | explicit: there is no "no directive" arm, because an unstated policy is how
+-- | the original defect arose.
+redirectCachePolicy :: RedirectCaching -> Tuple String String
+redirectCachePolicy = case _ of
+  NeverStore -> errorCacheControl
+  PubliclyCacheable -> Tuple "Cache-Control" "public, max-age=3600"
+
+redirect :: RedirectCaching -> Int -> String -> Response
+redirect caching status location = redirectVary caching status location []
+
 -- | Policy emitted last so caller-supplied `extraHeaders` cannot replace it.
-redirectVary :: Int -> String -> Array (Tuple String String) -> Response
-redirectVary status location extraHeaders =
+redirectVary :: RedirectCaching -> Int -> String -> Array (Tuple String String) -> Response
+redirectVary caching status location extraHeaders =
   { status
-  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ errorCacheControl ]
+  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ redirectCachePolicy caching ]
   , body: StringBody ""
   }
 

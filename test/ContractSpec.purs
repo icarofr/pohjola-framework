@@ -16,7 +16,7 @@ import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
 import App.Layout.Page (renderErrorFragment, renderErrorPage, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
 import App.Main (pageRenderer)
-import App.Server (Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, unErrorStatus, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
+import App.Server (RedirectCaching(..), Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Cache (insertDynamic, lookupDynamic, mkDynamicCache)
 import App.Html (render, text)
 import Data.Array (concat, filter, find, last, length, mapMaybe, nub, uncons)
@@ -313,8 +313,8 @@ spec = do
     it "notFound" $ checkSecurityHeaders notFound
     it "methodNotAllowed" $ checkSecurityHeaders methodNotAllowed
     it "internalError" $ checkSecurityHeaders internalError
-    it "redirect" $ checkSecurityHeaders (redirect 302 "/en")
-    it "redirectVary" $ checkSecurityHeaders (redirectVary 302 "/en" [])
+    it "redirect" $ checkSecurityHeaders (redirect NeverStore 302 "/en")
+    it "redirectVary" $ checkSecurityHeaders (redirectVary NeverStore 302 "/en" [])
     it "tooManyRequests" $ checkSecurityHeaders (tooManyRequests 60.0)
     it "fileResponse" do
       let buf = ""
@@ -438,8 +438,8 @@ spec = do
           , methodNotAllowed
           , internalError
           , tooManyRequests 30.0
-          , redirect 303 "/en"
-          , redirectVary 302 "/en" [ Tuple "Vary" "Accept-Language" ]
+          , redirect NeverStore 303 "/en"
+          , redirectVary NeverStore 302 "/en" [ Tuple "Vary" "Accept-Language" ]
           , htmlErrorResponse "x" [] (errorStatusCode 404)
           , htmlErrorResponse "x" [] (errorStatusCode 500)
           , htmlErrorResponse "x" [] (errorStatusCode 502)
@@ -447,24 +447,39 @@ spec = do
       for_ nonSuccessResponses \r -> do
         (r.status >= 300) `shouldEqual` true
         cacheControl r `shouldEqual` Just "no-store"
+    it "a cacheable redirect is NOT forced to no-store" do
+      -- The point of RedirectCaching: a future 301/308 must be able to opt out.
+      -- Previously the generic constructor baked in no-store, so a permanently
+      -- cacheable redirect would have silently inherited the opposite policy.
+      lastHeaderValue "Cache-Control" (redirect PubliclyCacheable 301 "/en")
+        `shouldEqual` Just "public, max-age=3600"
+      lastHeaderValue "Cache-Control" (redirect NeverStore 302 "/en")
+        `shouldEqual` Just "no-store"
     it "a caller cannot override the error cache policy" do
-      -- extraHeaders is applied BEFORE the policy, and the Bun bridge uses
-      -- Headers.set in iteration order, so the last duplicate wins. A caller
-      -- passing its own Cache-Control must not be able to make an error
-      -- cacheable.
+      -- SCOPE: this asserts TUPLE ORDERING on the PureScript response — it
+      -- models the Bun bridge (which applies headers with Headers.set in
+      -- iteration order, so the last duplicate wins) rather than exercising it.
+      -- A bridge change could break the runtime policy while this stays green.
+      -- The emitted header is asserted end-to-end in
+      -- e2e/prefetch-cache.spec.js; this test covers the ordering that bridge
+      -- consumes.
       let hostile = htmlErrorResponse "x" [ Tuple "Cache-Control" "public, max-age=3600" ] (errorStatusCode 500)
       lastHeaderValue "Cache-Control" hostile `shouldEqual` Just "no-store"
-      lastHeaderValue "Cache-Control" (redirectVary 302 "/en" [ Tuple "Cache-Control" "public" ])
+      lastHeaderValue "Cache-Control" (redirectVary NeverStore 302 "/en" [ Tuple "Cache-Control" "public" ])
         `shouldEqual` Just "no-store"
     it "errorStatusCode clamps anything outside 400..599" do
       -- Clamps, does not reject — the signature is total, so there is no
-      -- failure channel. Boundaries matter: the previous version bounded only
-      -- the lower end, so 600 and 999 passed straight through to
+      -- failure channel. Boundaries matter: an earlier version bounded only the
+      -- lower end, so 600 and 999 passed straight through to
       -- `new Response(…, { status })` at the Bun boundary.
-      for_ [ 200, 302, 399, 600, 999, -1 ] \n ->
-        unErrorStatus (errorStatusCode n) `shouldEqual` 500
-      for_ [ 400, 404, 500, 502, 599 ] \n ->
-        unErrorStatus (errorStatusCode n) `shouldEqual` n
+      --
+      -- Asserted through the RESPONSE status rather than an unwrapping
+      -- accessor. `unErrorStatus` existed only for this test and leaked the
+      -- representation the opacity claim is about; the status a client
+      -- actually receives is the observable that matters.
+      let statusOf n = (htmlErrorResponse "x" [] (errorStatusCode n)).status
+      for_ [ 200, 302, 399, 600, 999, -1 ] \n -> statusOf n `shouldEqual` 500
+      for_ [ 400, 404, 500, 502, 599 ] \n -> statusOf n `shouldEqual` n
     it "successful pages keep the reusable policy" do
       -- The error rule must not leak into the success path, which is what makes
       -- the click cache hit possible at all.

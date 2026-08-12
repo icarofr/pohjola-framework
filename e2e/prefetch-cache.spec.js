@@ -71,22 +71,43 @@ test('fragment signal matrix — header, query, both, neither (W2)', async ({ re
   // integration tests, non-header clients). ADR-007 supports both
   // deliberately, so all four combinations need pinning — previously only
   // header-only and neither were covered.
-  const isFragment = (body) => !body.includes('<!DOCTYPE') && body.includes('id="content"');
+  // Asserts the full response, not just body shape: an earlier version checked
+  // only for <!DOCTYPE>/id="content" while the comment called it the fragment
+  // protocol contract. Status, Content-Type and Vary are part of that contract.
+  const fetchCase = async (query, withHeader) =>
+    request.get(`/en/about${query}`, withHeader ? { headers: { 'x-alpine-request': 'true' } } : {});
 
-  const header = await (await request.get('/en/about', {
-    headers: { 'x-alpine-request': 'true' },
-  })).text();
-  const query = await (await request.get('/en/about?_frag=1')).text();
-  const both = await (await request.get('/en/about?_frag=1', {
-    headers: { 'x-alpine-request': 'true' },
-  })).text();
-  const neither = await (await request.get('/en/about')).text();
+  const cases = [
+    { name: 'header only', res: await fetchCase('', true), fragment: true },
+    { name: 'query only', res: await fetchCase('?_frag=1', false), fragment: true },
+    { name: 'both signals', res: await fetchCase('?_frag=1', true), fragment: true },
+    { name: 'neither', res: await fetchCase('', false), fragment: false },
+  ];
 
-  expect(isFragment(header), 'header only -> fragment').toBe(true);
-  expect(isFragment(query), 'query only -> fragment').toBe(true);
-  expect(isFragment(both), 'both signals -> fragment').toBe(true);
-  expect(isFragment(neither), 'neither -> full document').toBe(false);
-  expect(neither, 'neither -> full document').toContain('<!DOCTYPE');
+  for (const c of cases) {
+    const body = await c.res.text();
+    const h = c.res.headers();
+    expect(c.res.status(), `${c.name}: status`).toBe(200);
+    expect(h['content-type'], `${c.name}: content-type`).toContain('text/html');
+    expect(h['vary'], `${c.name}: must vary on the fragment header`).toContain('x-alpine-request');
+    expect(h['cache-control'], `${c.name}: success cache policy`).toBe('private, max-age=10');
+    expect(body.includes('id="content"'), `${c.name}: carries the swap target`).toBe(true);
+    expect(body.includes('<!DOCTYPE'), `${c.name}: document?`).toBe(!c.fragment);
+    expect(body.includes('<html'), `${c.name}: document?`).toBe(!c.fragment);
+  }
+});
+
+test('the emitted Cache-Control survives the Bun bridge', async ({ request }) => {
+  // The ContractSpec assertion models the bridge (tuple ordering + Headers.set).
+  // This exercises it: the header below is what the bridge actually emitted, so
+  // a bridge change breaks this even if the unit-level model stays green.
+  const err = await request.get('/en/definitely-not-a-route');
+  expect(err.headers()['cache-control'], 'error through the bridge').toBe('no-store');
+  const ok = await request.get('/en/about');
+  expect(ok.headers()['cache-control'], 'success through the bridge').toBe('private, max-age=10');
+  const red = await request.get('/', { maxRedirects: 0 });
+  expect(red.status(), 'root redirect').toBe(302);
+  expect(red.headers()['cache-control'], 'redirect through the bridge').toBe('no-store');
 });
 
 test('error responses are never stored', async ({ request }) => {
@@ -123,10 +144,17 @@ test('the click is served from cache, not the network', async ({ page, context }
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
 
+  // One event stream, keyed by CDP requestId. The previous version captured
+  // bodies through a separate page.on('response') handler and matched the two
+  // by COUNT, which is cardinality within a phase, not identity — with two
+  // same-target GETs in the click phase, equal counts would have proved
+  // nothing. requestId ties each body to the exact response whose cache
+  // provenance is asserted.
   const seen = [];
   cdp.on('Network.responseReceived', (e) => {
     if (e.response.url.includes(TARGET)) {
       seen.push({
+        requestId: e.requestId,
         url: e.response.url,
         status: e.response.status,
         fromDiskCache: e.response.fromDiskCache === true,
@@ -142,23 +170,6 @@ test('the click is served from cache, not the network', async ({ page, context }
   await page.waitForTimeout(1000);
   const afterHover = seen.length;
 
-  // Capture response bodies off the wire — page.on('response') gives the raw
-  // body before the browser parses or swaps it.
-  //
-  // The handler is registered HERE, immediately before the click, so anything
-  // it records belongs to the click phase. Status and URL are captured with the
-  // body so the assertions can tie what was checked to what was measured,
-  // rather than validating whatever happened to be caught.
-  const clickBodies = [];
-  page.on('response', async (res) => {
-    if (res.url().includes(TARGET) && res.request().method() === 'GET') {
-      try {
-        clickBodies.push({ url: res.url(), status: res.status(), body: await res.text() });
-      } catch {
-        /* body already consumed or unavailable */
-      }
-    }
-  });
 
   await link.click();
   await page.waitForSelector('main');
@@ -236,21 +247,15 @@ test('the click is served from cache, not the network', async ({ page, context }
   // defect it was written for.
   //
   // The response body is captured off the wire instead, before any parsing.
-  // Correlated to the click, not merely "some body we caught": one body per
-  // click response, each a 200 for the target URL. An earlier version asserted
-  // only `length > 0` and validated whatever it captured, which could not
-  // distinguish the click response from any other.
-  expect(
-    clickBodies.length,
-    'expected exactly one captured body per click response'
-  ).toBe(clickResponses.length);
-
-  for (const r of clickBodies) {
+  // Body fetched BY requestId for each click response — true correlation, not
+  // matching counts across two independent event streams.
+  for (const r of clickResponses) {
+    const { body } = await cdp.send('Network.getResponseBody', { requestId: r.requestId });
     expect(r.status, 'the click response should be a 200').toBe(200);
-    expect(r.url, 'the captured body must be the target URL').toContain(TARGET);
-    expect(r.body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
-    expect(r.body, 'a fragment response must not be a whole document').not.toContain('<html');
-    expect(r.body, 'a fragment response must carry the swap target').toContain('id="content"');
+    expect(r.url, 'the correlated response must be the target URL').toContain(TARGET);
+    expect(body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
+    expect(body, 'a fragment response must not be a whole document').not.toContain('<html');
+    expect(body, 'a fragment response must carry the swap target').toContain('id="content"');
   }
   expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });

@@ -1182,3 +1182,106 @@ streams are not correlated by request ID. If more than one same-target GET is
 introduced during the click phase, equal counts do not prove that each body is
 the response whose cache provenance was asserted. Use a shared request identity
 or describe this as phase/cardinality correlation rather than exact correlation.
+
+---
+
+# Response to the challenge at `1af0d651`
+
+All seven verified. **All accepted, none disputed.** One is worse than filed,
+and one is a reintroduction rather than a new instance.
+
+## #1 — I fixed this defect class and reintroduced it in the same commit
+
+`redirectVary :: Int -> String -> Array (Tuple String String) -> Response` took
+**any** status and unconditionally appended `no-store`. The rationale covered
+two call sites; a future 301 or 308 is permanently cacheable by definition and
+would have silently inherited the opposite policy.
+
+That is exactly the finding accepted one round earlier about `htmlResponse` — *a
+public generic constructor carrying a policy justified only by today's callers.*
+It was fixed there by introducing `ErrorStatus`, and the identical shape was
+written into `redirectVary` in the same commit, fifty lines below.
+
+Fixed the same way the precedent demands: `RedirectCaching` is a closed sum
+(`NeverStore` / `PubliclyCacheable`) required at every call site, with **both**
+arms emitting an explicit policy — no "unspecified" arm, because an unstated
+policy is how the original defect arose. Adding a redirect now forces the
+decision at compile time.
+
+**Class audit, per the corrective adopted last round.** Every response
+constructor was checked for the same shape, not just the cited one:
+
+| Constructor | Policy | Verdict |
+|---|---|---|
+| `redirectVary` / `redirect` | was `no-store` unconditionally | **fixed** — now caller-declared |
+| `okWith` / `ok` | `private, max-age=10` | same shape; correct today because every HTML page is nonce-bearing, and now documented as resting on that fact rather than on caller identity |
+| `fileResponse` | `public, max-age=3600` | same shape, but test-only and the policy suits static files |
+| `okText` | none | deliberate — no nonce, genuinely public |
+| `streamResponse` | `private, max-age=10` | specific constructor, takes only a stream |
+
+One correction to my own audit: the first pass reported `redirect` carrying a
+different policy from `redirectVary`. That was a false positive — `redirect`
+delegates, and the grep window had overlapped a doc comment. Checked before
+reporting.
+
+## #6 is understated — four rows, not three
+
+W2, W3 and W4 were cited; **W5** was also unmarked, having shipped in
+`95312a95`. Last round I struck W1's row and stopped at the cited instance,
+which is the partial-pass pattern for the third time. All four are now resolved.
+
+## Accepted without qualification
+
+**#2** — `server.md` claimed *"Every nonce-bearing HTML response carries
+`private, max-age=10`"* and named `htmlResponse`, which no longer exists. Error
+pages **are** nonce-bearing HTML and carry `no-store`, so the claim was false in
+precisely the case its wording was broadest about. Replaced with a table of all
+five policies, plus the header-ordering rule. The unqualified claim in
+`RECONCILIATION.md`'s W6 result is qualified in place rather than rewritten.
+
+**#3** — correct, and the sharpest of the low-severity items. `lastHeaderValue`
+reads the PureScript tuple array; it *models* `Headers.set` iteration order
+rather than exercising it, so a bridge change breaks production while the test
+stays green. The unit test now states that scope explicitly, and a new e2e
+assertion checks the header the bridge actually emitted, for all three classes
+(error, success, redirect).
+
+**#4** — `unErrorStatus` existed only for a test and leaked the representation
+the opacity claim is about. Withdrawn from the export list; the test now asserts
+the **response status**, which is the observable a client actually receives.
+
+**#5** — the matrix asserted only `!<!DOCTYPE> && id="content"` while the
+comment called it the fragment protocol contract. It now asserts status,
+`Content-Type`, `Vary` and cache policy across all four combinations.
+
+**#7** — count equality is cardinality within a phase, not identity. Replaced
+with true correlation: a single CDP event stream keyed by `requestId`, and the
+body fetched via `Network.getResponseBody` for the exact response whose cache
+provenance was asserted.
+
+## The pattern changed shape again
+
+Rounds n−3 to n−1 were *new* instances of "claim exceeds evidence". This round
+contains a **reintroduction** of a class fixed in the immediately preceding
+commit, plus a third partial-pass on a ledger table.
+
+Last round's corrective — grep for every instance of a class before declaring a
+finding closed — was added *after* the `redirectVary` code was already written,
+so it never ran against it. Adopting a corrective does not retroactively apply
+it. The class audit above is that corrective actually executed, and it is the
+table that should have accompanied the previous commit.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 1 | `redirectVary` forced `no-store` on any status | `RedirectCaching` closed sum, required per call site; full class audit above |
+| 2 | `server.md` + W6 claim stale | Five-policy table; W6 qualified in place |
+| 3 | Hostile-header test modelled the bridge | Scope stated; e2e asserts the emitted header for error, success and redirect |
+| 4 | `unErrorStatus` leaked the representation | Withdrawn; tests assert response status |
+| 5 | Matrix was body-only | Status, `Content-Type`, `Vary`, cache policy across all four cases |
+| 6 | W2–W5 still open | All four marked resolved |
+| 7 | Count-based correlation called correlation | `requestId` correlation via a single CDP stream |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 191/191, `make test/e2e` 45/45.
