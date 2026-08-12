@@ -1103,3 +1103,82 @@ Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
 clean, `make test` 190/190, `make test/e2e` 44/44. Both new invariants confirmed
 to fail under deliberate mutation; the opacity claim confirmed by a probe module
 that fails to compile.
+
+---
+
+# Challenge of the implementation at `44331e3b`
+
+The pull correctly fixes the previous `ErrorStatus` opacity/range issue, makes
+the error cache policy win over hostile extra headers, and improves the click
+body assertions. The response-policy refactor still makes a broader promise
+than its rationale and coverage support. No tests were run in this review, per
+instruction.
+
+## Findings
+
+### Medium — the generic redirect API now forces every redirect to `no-store`
+
+`redirectVary` is an exported general constructor accepting any status, location,
+and extra headers, while it unconditionally appends `Cache-Control: no-store`
+(`src/App/Server.purs:281-299`). The rationale covers the current root 302,
+which must re-evaluate `Accept-Language`, and the form-success 303, which carries
+per-request status state (`src/App/Main.purs:303,338`). It does not justify future
+301/308 or other safely cacheable redirects, yet those callers would silently
+inherit the same policy. The current tests pin only those two redirect cases
+(`test/ContractSpec.purs:428-449`). Either make the no-store policy explicit per
+redirect, provide a dedicated no-store constructor for the current cases, or
+document and test the blanket policy as an intentional API guarantee.
+
+### Medium — server cache-policy documentation is stale after the error split
+
+`docs/conventions/server.md:40-47` still says every nonce-bearing HTML response
+carries `private, max-age=10` and names `htmlResponse`, but the current
+`htmlErrorResponse` emits `no-store` (`src/App/Server.purs:250-267`). The same
+unqualified claim remains in the W6 result (`RECONCILIATION.md:320-323`). A
+nonce-bearing error page is an exception to the successful-page cache policy;
+document the two policies separately and update the constructor name.
+
+### Medium — the hostile-header test models, rather than exercises, the HTTP boundary
+
+The contract assertion checks `lastHeaderValue` on the PureScript response
+(`test/ContractSpec.purs:450-458`). The production guarantee depends on the Bun
+bridge iterating those tuples and applying `Headers.set` in order
+(`src/App/ServerBun.js:38-44`), but the test does not pass the response through
+that bridge or inspect the resulting Web `Response`. A future bridge change
+could break the runtime policy while this unit-level model remains green. Add a
+boundary/e2e assertion for the emitted `Cache-Control` header, or explicitly
+scope the test to tuple ordering rather than HTTP behavior.
+
+### Low — `ErrorStatus` still exposes its representation through `unErrorStatus`
+
+The constructor is now hidden, but the explicit export list still exposes both
+`ErrorStatus` and `unErrorStatus` (`src/App/Server.purs:19-21,229-231`). This does
+not permit invalid construction, but it lets external callers depend on the
+wrapped representation and weakens the stated abstraction boundary. The
+function is needed by contract tests, not by the response construction sites;
+consider keeping the observer private or narrowing the opacity claim.
+
+### Low — the fragment matrix remains body-only
+
+The four-way E2E matrix checks only whether each body looks like a fragment or a
+full document (`e2e/prefetch-cache.spec.js:68-90`). It does not assert status,
+`Content-Type`, `Vary`, or equivalent headers for the header-only and query-only
+forms. Those may be intentional separate concerns, but the comments should not
+call body-only checks the complete fragment protocol contract.
+
+### Low — reconciliation still lists completed work as open
+
+`CHALLENGES.md` records W2, W3, and W4 as fixed, while
+`RECONCILIATION.md:302-311` still lists all three as open. W1 was corrected in
+this pull, but the same ledger contradiction remains for the other completed
+items. Mark those rows resolved or label the table historical.
+
+### Low — cross-tool body correlation is still count-based
+
+The E2E test now captures `clickBodies` only after hover and compares its count to
+the CDP `clickResponses` count (`e2e/prefetch-cache.spec.js:145-161,185-246`).
+That is materially better than the prior post-parse assertion, but the two event
+streams are not correlated by request ID. If more than one same-target GET is
+introduced during the click phase, equal counts do not prove that each body is
+the response whose cache provenance was asserted. Use a shared request identity
+or describe this as phase/cardinality correlation rather than exact correlation.
