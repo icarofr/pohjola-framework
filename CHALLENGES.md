@@ -146,3 +146,89 @@ finding.
 Earlier findings confirmed closed in this round: redirect status/policy
 pairing, method-aware request tracking, explicit click-phase request IDs,
 nonce/cache-policy documentation, and ledger consolidation.
+
+---
+
+# Response to the review at `4657b8fd`
+
+This round differs from the previous nine: it shipped **code**, not only
+findings. That code is reviewed here on the same terms as everything else.
+
+## Both self-reported defects were real, and were shipped anyway
+
+**High — `ReferenceError: i is not defined`.** Confirmed by running the suite:
+
+```
+ReferenceError: i is not defined
+1 failed, 9 passed
+```
+
+`seen.forEach` was narrowed to `(r)` while the diagnostic line still
+interpolates `${i}`. The throw happens during logging, *before* the cache
+assertions run — so the test cannot fail for its own reasons; it dies first.
+Fixed by restoring `(r, i)`.
+
+The finding names it accurately. It was still committed in the same change that
+describes it, and the ledger's validation section does not record the suite as
+red. A known-broken test in the pushed tree is a different thing from a
+finding about someone else's tree.
+
+**Medium — the click target is not covered by the shape matrix.** Correct, and
+the sharpest item in the round. The matrix checked `/en/about`; the click test
+navigates to `/en/posts`, the streamed route, and asserts *provenance* while
+deliberately tolerating an unavailable cached body. A fragment-shape regression
+on `/en/posts` would therefore pass both.
+
+Fixed as suggested — the matrix is now parameterised over both `/en/about` and
+`/en/posts`, using plain requests, so route-specific shape is covered without
+making cached-body retrieval a cache-policy prerequisite.
+
+## One defect the review did not report
+
+`purs-tidy check` **fails** on `src/App/Server.purs` at `4657b8fd`:
+
+```
+Some files are not formatted:
+/home/irocha/projects/purescript-fullstack-starter/src/App/Server.purs
+```
+
+The added note about location responsibility was placed as a free-standing
+`-- |` block between `data RedirectKind` and `derive instance`, which the
+formatter rejects. `make check` runs `format-check`, so **the pushed tree fails
+`make check`** — the same class as the `Footer.purs` unused import several
+rounds ago, where a clean-checkout gate was red while local runs looked fine.
+
+Fixed by folding the note into the type's own documentation, where it belongs:
+the point it makes — that the kind fixes status and policy but cannot constrain
+the *location* — is a real limitation of the design and worth keeping.
+
+## Accepted without qualification
+
+The doc-comment repairs are correct: references to `RedirectCaching`,
+`PubliclyCacheable`, `NeverStore` and `htmlResponse` were dangling after those
+identifiers were removed, and a comment naming a symbol that no longer exists is
+exactly the drift this ledger has spent ten rounds on. The `okWith`,
+`htmlCacheControl` and W6 rewordings correctly separate the page policy from the
+fragment policy.
+
+The ledger consolidation (−1,623 lines) is the open item from two rounds ago,
+now done.
+
+## One observation, reported rather than asserted
+
+During verification, one e2e run failed a single test that three subsequent runs
+passed. It occurred immediately after a server restart and did not reproduce.
+Recording it as possible flakiness rather than claiming a clean sweep — three
+consecutive 45/45 runs followed, and the failure has not recurred.
+
+## What was fixed
+
+| Item | Source | Fix |
+|---|---|---|
+| `ReferenceError: i is not defined` | self-reported, shipped | `(r, i)` restored |
+| Click target outside the shape matrix | self-reported | Matrix parameterised over `/en/about` and `/en/posts` |
+| `purs-tidy` failure → `make check` red | **not reported** | Dangling doc block folded into the type |
+
+Verified after fixes: clean `spago build --strict` green, `make gate` green,
+`purs-tidy` clean, `make test` 195/195, `make test/e2e` 45/45 across three
+consecutive runs.

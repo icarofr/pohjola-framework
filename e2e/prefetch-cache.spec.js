@@ -78,15 +78,24 @@ test('fragment signal matrix — header, query, both, neither (W2)', async ({ re
   // Asserts the full response, not just body shape: an earlier version checked
   // only for <!DOCTYPE>/id="content" while the comment called it the fragment
   // protocol contract. Status, Content-Type and Vary are part of that contract.
-  const fetchCase = async (query, withHeader) =>
-    request.get(`/en/about${query}`, withHeader ? { headers: { 'x-alpine-request': 'true' } } : {});
+  // Covers BOTH the static route and TARGET, the streamed route the click test
+  // navigates to. Previously only /en/about was checked, so a fragment-shape
+  // regression on /en/posts could pass the matrix AND the cache-provenance test
+  // — the click test asserts provenance, not shape, and deliberately tolerates
+  // an unavailable cached body. This closes that gap without making body
+  // retrieval a cache-policy prerequisite: these are plain requests, no cache.
+  const fetchCase = async (path, query, withHeader) =>
+    request.get(`${path}${query}`, withHeader ? { headers: { 'x-alpine-request': 'true' } } : {});
 
-  const cases = [
-    { name: 'header only', res: await fetchCase('', true), fragment: true },
-    { name: 'query only', res: await fetchCase('?_frag=1', false), fragment: true },
-    { name: 'both signals', res: await fetchCase('?_frag=1', true), fragment: true },
-    { name: 'neither', res: await fetchCase('', false), fragment: false },
-  ];
+  const cases = [];
+  for (const path of ['/en/about', TARGET]) {
+    cases.push(
+      { name: `${path} header only`, res: await fetchCase(path, '', true), fragment: true },
+      { name: `${path} query only`, res: await fetchCase(path, '?_frag=1', false), fragment: true },
+      { name: `${path} both signals`, res: await fetchCase(path, '?_frag=1', true), fragment: true },
+      { name: `${path} neither`, res: await fetchCase(path, '', false), fragment: false }
+    );
+  }
 
   for (const c of cases) {
     const body = await c.res.text();
@@ -198,7 +207,7 @@ test('the click is served from cache, not the network', async ({ page, context }
     `[prefetch-cache] responses during hover=${afterHover} ` +
       `total=${seen.length} servedFromCache=${cached.length}`
   );
-  seen.forEach((r) => {
+  seen.forEach((r, i) => {
     const phase = clickRequestIds.has(r.requestId) ? 'click' : 'load+hover';
     console.log(
       `[prefetch-cache]   #${i} (${phase}) ${r.status} ${r.url} ` +

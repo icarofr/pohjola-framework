@@ -333,11 +333,12 @@ data RedirectKind
   -- ^ 303 — post/redirect/get. The form response carries a `?status=` banner,
   -- which is per-request state.
   | TemporaryRedirect
-  -- ^ 307 — request-dependent, method-preserving.
 
--- | The kind derives the status/policy pairing. For permanent kinds, callers
--- | remain responsible for supplying a request-independent location; an
--- | arbitrary `String` cannot prove that semantic property.
+-- ^ 307 — request-dependent, method-preserving.
+--
+-- The kind derives the status/policy pairing, but not the *location*: for a
+-- permanent kind the caller remains responsible for supplying a
+-- request-independent target, which an arbitrary `String` cannot prove.
 
 derive instance eqRedirectKind :: Eq RedirectKind
 
