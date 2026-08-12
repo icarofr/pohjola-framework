@@ -7,19 +7,18 @@ current evidence.
 
 ## Working-tree status
 
-- Last committed baseline: `a6706a52`.
-- The current working tree contains additional W6, documentation, and
-  ledger-cleanup hardening described below.
-- Tests were intentionally **not run** for this round. Verification is limited
-  to static inspection and `git diff --check`.
+- Last committed baseline: `40fc6be0`.
+- The current working tree is clean; this review made no runtime changes.
+- Tests were intentionally **not run** in this review. Historical validation
+  results from earlier commits are labeled as historical below.
 - Untracked generated paths under `research/` are unrelated artifacts and must
   remain untouched, unstaged, and uncleaned.
 
 ## Current status
 
-The re-challenge found one high-severity E2E regression and one medium coverage
-gap in the current staged work; they are listed below. The runtime redirect,
-cache-policy, fragment, and error-response contracts otherwise remain resolved.
+The re-challenge found no new runtime, HTTP, security, or E2E implementation
+defect in `40fc6be0`. The runtime redirect, cache-policy, fragment, and
+error-response contracts remain resolved.
 
 One deliberate API boundary also remains: `MovedPermanently` and
 `PermanentRedirect` derive a public cache policy, so their locations must be
@@ -117,35 +116,18 @@ resolved or explicitly bounded in the current working tree:
 
 Tests were not run for this pull/reconciliation round.
 
-## Re-challenge of the current staged worktree
+## Re-challenge of `40fc6be0`
 
-### High — W6 logging references an undefined index
+- The undefined E2E logging index was fixed by restoring the `(r, i)` callback.
+- The `/en/posts` streamed target was added to the fragment-shape matrix, so
+  body-shape coverage is no longer limited to `/en/about`.
+- The redirect status/policy pairing, method-aware request tracking,
+  click-phase request IDs, nonce/cache-policy documentation, and ledger
+  consolidation remain correct.
+- No new code or protocol defect survived this review.
 
-`e2e/prefetch-cache.spec.js:201-205` changed `seen.forEach` to accept only
-`(r)` but still interpolates `i` in the diagnostic line. The test throws a
-`ReferenceError` while logging, before its cache assertions run. Restore the
-`(r, i)` callback or remove the index from the log.
-
-### Medium — cached click body shape is no longer route-specific
-
-The click test now intentionally avoids CDP body retrieval for cached
-responses, while the fragment matrix checks `/en/about`
-(`e2e/prefetch-cache.spec.js:68-98`). The cached click target is `/en/posts`,
-the streamed route (`:19,143-190`), so a regression in that route's fragment
-body could pass the matrix and the cache-provenance test. Either add a
-route-specific response-shape check that does not make cached-body retrieval a
-cache-policy prerequisite, or narrow the click test's claim to provenance and
-add a separate `/en/posts` shape contract.
-
-### Low — constructor terminology in the current status is now corrected
-
-The current response contract names the actual `RedirectKind` constructors.
-The prior `Redirect301`/`Redirect308` wording was stale and is not a remaining
-finding.
-
-Earlier findings confirmed closed in this round: redirect status/policy
-pairing, method-aware request tracking, explicit click-phase request IDs,
-nonce/cache-policy documentation, and ledger consolidation.
+The validation counts recorded in the response to `4657b8fd` are historical
+results from that fix sequence, not commands run in this review.
 
 ---
 
@@ -229,6 +211,7 @@ consecutive 45/45 runs followed, and the failure has not recurred.
 | Click target outside the shape matrix | self-reported | Matrix parameterised over `/en/about` and `/en/posts` |
 | `purs-tidy` failure → `make check` red | **not reported** | Dangling doc block folded into the type |
 
-Verified after fixes: clean `spago build --strict` green, `make gate` green,
-`purs-tidy` clean, `make test` 195/195, `make test/e2e` 45/45 across three
-consecutive runs.
+Historical verification reported after those fixes: clean
+`spago build --strict`, `make gate`, `purs-tidy`, `make test` 195/195, and
+`make test/e2e` 45/45 across three consecutive runs. Those commands were not
+rerun for the current review.
