@@ -165,6 +165,22 @@ okText :: String -> String -> Response
 okText contentType body =
   { status: 200, headers: securityHeaders <> [ Tuple "Content-Type" contentType ], body: StringBody body }
 
+-- | A 4xx/5xx status. Constructor unexported: values come only from
+-- | `errorStatus`, which rejects anything below 400. This is what keeps
+-- | `htmlErrorResponse`'s `no-store` from being a convention about who happens
+-- | to call it.
+newtype ErrorStatus = ErrorStatus Int
+
+-- | Smart constructor. Anything under 400 is not an error and must not be
+-- | answered with `no-store`; it clamps to 500 rather than silently emitting a
+-- | success status down an error path.
+errorStatusCode :: Int -> ErrorStatus
+errorStatusCode n = ErrorStatus (if n >= 400 then n else 500)
+
+-- | The wrapped status, for tests and response construction.
+unErrorStatus :: ErrorStatus -> Int
+unErrorStatus (ErrorStatus n) = n
+
 -- | Cache policy for error responses: never store them.
 -- |
 -- | `htmlCacheControl`'s `max-age` exists so a hover prefetch can be reused by
@@ -176,13 +192,17 @@ okText contentType body =
 errorCacheControl :: Tuple String String
 errorCacheControl = Tuple "Cache-Control" "no-store"
 
--- | HTML response with custom status and extra headers.
+-- | HTML **error** response with a status and extra headers.
 -- |
--- | Every caller is an error path (`App.Main.failurePage`, `failureFragment`,
--- | and the route-miss 404), so this carries `no-store` rather than the
--- | reusable policy used for successful pages.
-htmlResponse :: String -> Array (Tuple String String) -> Int -> Response
-htmlResponse body extraHeaders status =
+-- | Named for what it is rather than what it renders. The previous name
+-- | (`htmlResponse`) with a generic `Int` status implied any HTML response
+-- | could use it, while the body unconditionally emits `no-store` — so a future
+-- | successful page routed through it would have silently become
+-- | non-cacheable. The status is now an `ErrorStatus`, so the constructor
+-- | cannot be reached with a 2xx at all: the policy is enforced by the type
+-- | rather than by every caller happening to be an error today.
+htmlErrorResponse :: String -> Array (Tuple String String) -> ErrorStatus -> Response
+htmlErrorResponse body extraHeaders (ErrorStatus status) =
   { status
   , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", errorCacheControl ] <> extraHeaders
   , body: StringBody body
@@ -218,6 +238,7 @@ tooManyRequests retryAfterSec =
   , headers: securityHeaders <>
       [ Tuple "Content-Type" "text/plain; charset=utf-8"
       , Tuple "Retry-After" (show (Int.ceil retryAfterSec))
+      , errorCacheControl
       ]
   , body: StringBody "Too Many Requests"
   }

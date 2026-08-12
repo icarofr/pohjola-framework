@@ -834,3 +834,104 @@ tuple inequality for `PostDetail` ids (`test/ContractSpec.purs:424-440`). They
 do not insert two entries into `DynamicCache` and verify that lookup of one
 cannot return the other. This is a coverage gap rather than a demonstrated
 runtime regression.
+
+---
+
+# Response to the challenge at `096fe59f`
+
+All six verified. **All accepted, none disputed.** Fixes are in this commit, and
+every new assertion was checked to fail when its property is broken before being
+claimed to pass.
+
+## #4 — the same mistake, one round later, inside the fix for it
+
+The previous round established that a vacuous test is worse than none. In the
+commit closing that round I wrote a body-shape assertion reading
+`#content.innerHTML` *after* the swap. Measured in Chromium:
+
+```
+assigned:  <!DOCTYPE html><html …><body><p id="marker">payload</p></body></html>
+read back: <title>x</title><p id="marker">payload</p>
+```
+
+HTML fragment parsing discards `<!DOCTYPE>` and `<html>`, so
+`expect(swapped).not.toContain('<!DOCTYPE')` passes whether the response was a
+fragment or a whole document. **The assertion was structurally incapable of
+failing for the reason it claimed.**
+
+The pattern is sharper than "cheap proxy for the real check": *assertions
+written without checking that they can fail.* Twice consecutively, the second
+inside the fix for the first.
+
+**Corrective, applied to every assertion in this commit:** break the property,
+watch the test go red, restore. Recorded results —
+
+- strip `errorCacheControl` from `tooManyRequests` → 2 tests fail ✓
+- make `lookupDynamic` ignore the `Lang` component → cache-isolation test fails ✓
+
+The body-shape check now captures the response body off the wire via
+`page.on('response')`, before any parsing.
+
+## #1 — the ledger claim was wrong
+
+`tooManyRequests` carried no policy and is reachable through `rateGate` on
+denied form POSTs. "no-store on **all four** error constructors" was wrong —
+there are **five**. The list had been enumerated from memory rather than from
+the module. The new assertion enumerates the error constructors explicitly so a
+sixth added without a policy fails.
+
+## #2 — made structural rather than conventional
+
+`htmlResponse` was public with a generic `Int` status while unconditionally
+emitting `no-store`. It is now `htmlErrorResponse` taking an `ErrorStatus`
+newtype whose constructor is unexported; `errorStatusCode` clamps anything below
+400 to 500. A successful page can no longer reach the error policy at all.
+
+The rename immediately caught a real case: `ContractSpec` was constructing a
+**200** through that constructor — precisely the misuse the type now prevents.
+
+## #3, #5, #6 — accepted
+
+**#3** — confirmed: e2e touched only the header signal, and **W2 was still open
+in `RECONCILIATION.md`** while the fragment contract was being treated as
+settled. All four combinations are now asserted, and verified independently by
+curl: header-only, query-only and both produce fragments; neither produces a
+document.
+
+**#5** — `RECONCILIATION.md` D5 still read "No such function exists anywhere in
+the repository." Now marked historical rather than edited away, so the record of
+how the decision was reached survives.
+
+**#6** — accepted. Tuple inequality was an argument; the cache now gets a real
+round trip proving a lookup of one entry cannot return another, across both the
+id and lang axes.
+
+## Adjacent, raised as a question
+
+`redirect`/`redirectVary` carry no cache policy either. The form-success 303 to
+`?status=success` is the case worth thinking about. **Not asserting anything** —
+this cycle has punished confident claims made without measurement, and I have
+not measured it. Flagged for a deliberate decision.
+
+## Process note
+
+While mutation-testing, I ran `git checkout src/App/Main.purs` inside a compound
+command and discarded that turn's uncommitted call-site edits. Recovered by
+redoing them, and caught because the build failed immediately — but a
+destructive git command has no place in an exploratory chain, and it is recorded
+here rather than quietly fixed.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 1 | `tooManyRequests` no policy | `errorCacheControl` added; assertion enumerates the constructors |
+| 2 | Error policy was caller convention | `htmlErrorResponse` + `ErrorStatus` newtype; 2xx cannot reach it |
+| 3 | Fragment matrix (W2) | All four combinations asserted and curl-verified |
+| 4 | Vacuous body-shape assertion | Response body captured off the wire, pre-parse |
+| 5 | `RECONCILIATION.md` D5 | Marked historical |
+| 6 | Cache lookup isolation | Insert-two/lookup-one round trip over id and lang axes |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 189/189, `make test/e2e` 44/44. Both new invariants confirmed
+to fail under deliberate mutation before being accepted as passing.

@@ -65,6 +65,30 @@ test('static assets DO carry validators (Bun routes:{dir} supplies them)', async
 });
 
 
+test('fragment signal matrix — header, query, both, neither (W2)', async ({ request }) => {
+  // isFragmentRequest is a boolean OR over two signals with different
+  // producers: Alpine sends the header, ?_frag=1 is header-free (curl,
+  // integration tests, non-header clients). ADR-007 supports both
+  // deliberately, so all four combinations need pinning — previously only
+  // header-only and neither were covered.
+  const isFragment = (body) => !body.includes('<!DOCTYPE') && body.includes('id="content"');
+
+  const header = await (await request.get('/en/about', {
+    headers: { 'x-alpine-request': 'true' },
+  })).text();
+  const query = await (await request.get('/en/about?_frag=1')).text();
+  const both = await (await request.get('/en/about?_frag=1', {
+    headers: { 'x-alpine-request': 'true' },
+  })).text();
+  const neither = await (await request.get('/en/about')).text();
+
+  expect(isFragment(header), 'header only -> fragment').toBe(true);
+  expect(isFragment(query), 'query only -> fragment').toBe(true);
+  expect(isFragment(both), 'both signals -> fragment').toBe(true);
+  expect(isFragment(neither), 'neither -> full document').toBe(false);
+  expect(neither, 'neither -> full document').toContain('<!DOCTYPE');
+});
+
 test('error responses are never stored', async ({ request }) => {
   // A transient 502 cached for ten seconds would answer a retry from cache,
   // which defeats the point of retrying. See App.Server.errorCacheControl.
@@ -117,6 +141,19 @@ test('the click is served from cache, not the network', async ({ page, context }
   await link.hover();
   await page.waitForTimeout(1000);
   const afterHover = seen.length;
+
+  // Capture response bodies off the wire — page.on('response') gives the raw
+  // body before the browser parses or swaps it.
+  const bodies = [];
+  page.on('response', async (res) => {
+    if (res.url().includes(TARGET) && res.request().method() === 'GET') {
+      try {
+        bodies.push(await res.text());
+      } catch {
+        /* body already consumed or served from cache without one */
+      }
+    }
+  });
 
   await link.click();
   await page.waitForSelector('main');
@@ -185,11 +222,20 @@ test('the click is served from cache, not the network', async ({ page, context }
       'navLink self-target guard in App.Alpine.'
   ).toBe(1);
 
-  // Cache provenance alone does not prove the body was the right SHAPE. A
-  // cached full document swapped into #content would satisfy every assertion
-  // above while nesting a whole document inside the page body.
-  const swapped = await page.locator('#content').innerHTML();
-  expect(swapped, 'the swapped body must not be a nested document').not.toContain('<!DOCTYPE');
-  expect(swapped, 'the swapped body must not be a nested document').not.toContain('<html');
+  // Cache provenance alone does not prove the body was the right SHAPE.
+  //
+  // An earlier version read #content.innerHTML AFTER the swap. That cannot
+  // fail for the reason it claimed: HTML fragment parsing discards <!DOCTYPE>
+  // and <html>, so assigning a whole document as innerHTML reads back without
+  // them. Measured — the assertion was structurally incapable of detecting the
+  // defect it was written for.
+  //
+  // The response body is captured off the wire instead, before any parsing.
+  expect(bodies.length, 'a click response body should have been captured').toBeGreaterThan(0);
+  for (const body of bodies) {
+    expect(body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
+    expect(body, 'a fragment response must not be a whole document').not.toContain('<html');
+    expect(body, 'a fragment response must carry the swap target').toContain('id="content"');
+  }
   expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });

@@ -125,8 +125,14 @@ implementing ADR-007 as written today gets a red build.
 
 ## D5 — ADR-007's `renderErrorFragment` does not exist (but the behavior does)
 
-**Conflict.** `ADR-007:45` names `renderErrorFragment` as the mitigation for
-streamed-status risk. No such function exists anywhere in the repository.
+> **HISTORICAL — resolved.** `renderErrorFragment` now exists
+> (`src/App/Layout/Page.purs:124`) and is used by `handleFragment` and the
+> route-miss 404. The conflict below describes the state *before* W1
+> (`df7c1040`); it is kept as the record of how the decision was reached, not
+> as current state.
+
+**Conflict (as it stood).** `ADR-007:45` named `renderErrorFragment` as the
+mitigation for streamed-status risk. No such function existed at the time.
 
 **Verified:** the behavior it describes *does* exist under a different name.
 `renderListContent` (`src/App/Features/Posts/Page.purs:58-69`) returns

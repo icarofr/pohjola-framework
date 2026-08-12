@@ -94,9 +94,9 @@ handleGet cfg cache nonce headers query path = case path of
 routeMiss404 :: String -> Boolean -> Lang -> Server.Response
 routeMiss404 nonce wantsFragment lang =
   if wantsFragment then
-    Server.htmlResponse (renderErrorFragment lang Home 404) [ varyHeader ] 404
+    Server.htmlErrorResponse (renderErrorFragment lang Home 404) [ varyHeader ] (Server.errorStatusCode 404)
   else
-    Server.htmlResponse (renderErrorPage nonce lang 404) [ varyHeader ] 404
+    Server.htmlErrorResponse (renderErrorPage nonce lang 404) [ varyHeader ] (Server.errorStatusCode 404)
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
 -- | wins when it carries a language prefix; unknown/prefixless paths fall
@@ -157,17 +157,18 @@ logRenderFailure ctx err =
 failurePage :: RequestCtx -> AppError -> Aff Server.Response
 failurePage ctx err = do
   logRenderFailure ctx err
-  pure $ Server.htmlResponse (renderErrorPage ctx.nonce ctx.lang (errorStatus err)) [ varyHeader ] (errorStatus err)
+  pure $ Server.htmlErrorResponse (renderErrorPage ctx.nonce ctx.lang (errorStatus err)) [ varyHeader ]
+    (Server.errorStatusCode (errorStatus err))
 
 -- | Fragment-shaped error response — a fragment request must never be answered
 -- | with a full document (ADR-007).
 failureFragment :: RequestCtx -> AppError -> Aff Server.Response
 failureFragment ctx err = do
   logRenderFailure ctx err
-  pure $ Server.htmlResponse
+  pure $ Server.htmlErrorResponse
     (renderErrorFragment ctx.lang ctx.route (errorStatus err))
     [ varyHeader ]
-    (errorStatus err)
+    (Server.errorStatusCode (errorStatus err))
 
 -- | Serve a route.
 -- |

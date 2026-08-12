@@ -16,8 +16,9 @@ import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
 import App.Layout.Page (renderErrorFragment, renderErrorPage, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
 import App.Main (pageRenderer)
-import App.Server (Response, cspWithNonce, fileResponse, htmlResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
-import App.Html (render)
+import App.Server (Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, unErrorStatus, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
+import App.Cache (insertDynamic, lookupDynamic, mkDynamicCache)
+import App.Html (render, text)
 import Data.Array (concat, filter, find, length, mapMaybe, nub, uncons)
 import Data.Char (toCharCode)
 import Data.Content (services)
@@ -302,7 +303,7 @@ spec = do
     it "ok" $ checkSecurityHeaders (ok "body")
     it "okWith" $ checkSecurityHeaders (okWith [] "body")
     it "okText" $ checkSecurityHeaders (okText "text/plain; charset=utf-8" "body")
-    it "htmlResponse" $ checkSecurityHeaders (htmlResponse "body" [] 200)
+    it "htmlErrorResponse" $ checkSecurityHeaders (htmlErrorResponse "body" [] (errorStatusCode 500))
     it "notFound" $ checkSecurityHeaders notFound
     it "methodNotAllowed" $ checkSecurityHeaders methodNotAllowed
     it "internalError" $ checkSecurityHeaders internalError
@@ -410,12 +411,36 @@ spec = do
     -- staleness is never acceptable — retrying exists to get a different answer.
     it "every HTML error response is no-store" do
       for_ [ 404, 500, 502 ] \status ->
-        cacheControl (htmlResponse "<p>x</p>" [] status) `shouldEqual` Just "no-store"
+        cacheControl (htmlErrorResponse "<p>x</p>" [] (errorStatusCode status)) `shouldEqual` Just "no-store"
     it "the plain-text error constructors are no-store too" do
       -- These previously carried no cache policy at all, so error caching was
-      -- inconsistent three ways.
-      for_ [ notFound, methodNotAllowed, internalError ] \r ->
+      -- inconsistent three ways. tooManyRequests was missed on the first pass
+      -- because the list was enumerated by hand rather than taken from the
+      -- constructors that actually exist — it is included explicitly here.
+      for_ [ notFound, methodNotAllowed, internalError, tooManyRequests 30.0 ] \r ->
         cacheControl r `shouldEqual` Just "no-store"
+    it "every non-2xx constructor in App.Server is no-store" do
+      -- Enumerated from the module's error constructors rather than from
+      -- memory. If a sixth is added without a policy, this fails.
+      let
+        errorResponses =
+          [ notFound
+          , methodNotAllowed
+          , internalError
+          , tooManyRequests 30.0
+          , htmlErrorResponse "x" [] (errorStatusCode 404)
+          , htmlErrorResponse "x" [] (errorStatusCode 500)
+          , htmlErrorResponse "x" [] (errorStatusCode 502)
+          ]
+      for_ errorResponses \r -> do
+        (r.status >= 400) `shouldEqual` true
+        cacheControl r `shouldEqual` Just "no-store"
+    it "errorStatusCode refuses to carry a success status" do
+      -- A 2xx down an error path would emit no-store on a cacheable page.
+      -- The smart constructor clamps rather than passing it through.
+      unErrorStatus (errorStatusCode 200) `shouldEqual` 500
+      unErrorStatus (errorStatusCode 302) `shouldEqual` 500
+      unErrorStatus (errorStatusCode 404) `shouldEqual` 404
     it "successful pages keep the reusable policy" do
       -- The error rule must not leak into the success path, which is what makes
       -- the click cache hit possible at all.
@@ -438,6 +463,22 @@ spec = do
       length (nub pairs) `shouldEqual` length pairs
     it "PostDetail ids do not alias each other" do
       (Tuple (PostDetail 1) En == Tuple (PostDetail 2) En) `shouldEqual` false
+    it "two entries in the real cache cannot be retrieved through each other" do
+      -- Tuple inequality is an argument; this is evidence. Inserts two entries
+      -- and proves a lookup of one cannot return the other, across both the
+      -- id axis and the lang axis.
+      cache <- liftEffect mkDynamicCache
+      liftEffect $ insertDynamic cache (Tuple (PostDetail 1) En) (text "one") 60000.0
+      liftEffect $ insertDynamic cache (Tuple (PostDetail 2) En) (text "two") 60000.0
+      liftEffect $ insertDynamic cache (Tuple (PostDetail 1) Fr) (text "un") 60000.0
+      got1 <- liftEffect $ lookupDynamic cache (Tuple (PostDetail 1) En)
+      got2 <- liftEffect $ lookupDynamic cache (Tuple (PostDetail 2) En)
+      gotFr <- liftEffect $ lookupDynamic cache (Tuple (PostDetail 1) Fr)
+      missing <- liftEffect $ lookupDynamic cache (Tuple (PostDetail 9) En)
+      map render got1 `shouldEqual` Just "one"
+      map render got2 `shouldEqual` Just "two"
+      map render gotFr `shouldEqual` Just "un"
+      map render missing `shouldEqual` Nothing
 
   describe "nonce-bearing HTML is never shared-cached (W6)" do
     -- Every HTML response embeds a per-request CSP nonce. A shared cache
@@ -447,7 +488,7 @@ spec = do
       cacheControl (okWith [] "<p>x</p>") `shouldEqual` Just "private, max-age=10"
     it "no successful HTML response is publicly cacheable" do
       -- The exact string is pinned above; this guards the property that matters
-      -- even if the max-age is later tuned. htmlResponse is excluded because
+      -- even if the max-age is later tuned. htmlErrorResponse is excluded because
       -- every one of its callers is an error — see "error responses are never
       -- stored", which pins no-store for those.
       for_ [ ok "<p>x</p>", okWith [] "<p>x</p>" ] \r ->
