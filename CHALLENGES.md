@@ -764,3 +764,73 @@ Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
 clean, `make test` 186/186, `make test/e2e` 43/43. Against a running server: the
 404 carries `no-store`; a fragment request for an unknown route returns a `<div>`
 rather than a document; successful pages keep `private, max-age=10`.
+
+---
+
+# Challenge of the implementation at `08c7953f`
+
+The pull closes the previously reported route-miss, cache-key, streamed-`Vary`,
+and W6 click-provenance gaps. It also adds `no-store` to several error paths.
+The following issues remain. No tests were run in this review, per instruction.
+
+## Findings
+
+### Medium — the rate-limit 429 is missing `no-store`
+
+`tooManyRequests` (`src/App/Server.purs:213-223`) does not include
+`errorCacheControl`, although `rateGate` returns it for denied form requests
+(`src/App/Main.purs:55-60`). The new contract test covers `htmlResponse`,
+`notFound`, `methodNotAllowed`, and `internalError`, but not this fifth error
+constructor (`test/ContractSpec.purs:405-422`). The ledger therefore overstates
+the fix as `no-store` on “all four error constructors”
+(`CHALLENGES.md:749-754`). Add the policy and a contract assertion, or narrow
+the claim and explicitly justify the 429 cache behavior.
+
+### Medium — the error-only cache policy is a call-site convention
+
+`htmlResponse` remains a public constructor with the generic type
+`String -> Array headers -> Int -> Response`, while it unconditionally emits
+`no-store` (`src/App/Server.purs:179-188`). The current callers are error paths,
+but the type permits a future successful HTML response to silently become
+non-cacheable. Either make the constructor error-specific/private, or narrow
+the documentation from an enforced policy to a current-caller convention.
+
+### Medium — the fragment signal matrix is only partially covered
+
+`isFragmentRequest` intentionally uses OR semantics for the
+`x-alpine-request` header and `?_frag=1` query signal
+(`src/App/Main.purs:278-282`). The route-miss E2E test exercises the header-only
+case and the normal test exercises neither signal
+(`e2e/prefetch-cache.spec.js:76-96`), but query-only and both-signals cases are
+not asserted. Since the two signals have different producers, add coverage for
+query-only, both, and neither before treating the full fragment contract as
+proven; W2 remains listed in `RECONCILIATION.md`.
+
+### Medium — W6 body-shape coverage inspects the post-swap DOM, not the response
+
+The revised E2E test correctly identifies the click response as cache-served
+(`e2e/prefetch-cache.spec.js:143-186`), but its body-shape assertion reads
+`#content.innerHTML` after Alpine/browser parsing
+(`e2e/prefetch-cache.spec.js:188-194`). A full document assigned as an HTML
+fragment can have `<!DOCTYPE>` and `<html>` discarded during parsing, so this
+does not prove that the cached response body itself was fragment-shaped. Capture
+the click response body before the swap, or inspect it through request/CDP
+instrumentation.
+
+### Low — reconciliation text still describes fixed behavior as open
+
+`RECONCILIATION.md:D5` still says that `renderErrorFragment` does not exist and
+continues to carry W1-open language (`RECONCILIATION.md:126-154`), while the
+current implementation defines and uses the renderer
+(`src/App/Layout/Page.purs:124-126`; `src/App/Main.purs:97-99`). The append-only
+ledger can retain history, but the reconciliation document should mark this
+passage historical or replace it with the current status.
+
+### Low — cache-key tests do not exercise cache lookup isolation
+
+The `(Route, Lang)` key is a sound implementation change
+(`src/App/Cache.purs:33-43`; `src/App/Main.purs:239-247`), and the tests prove
+tuple inequality for `PostDetail` ids (`test/ContractSpec.purs:424-440`). They
+do not insert two entries into `DynamicCache` and verify that lookup of one
+cannot return the other. This is a coverage gap rather than a demonstrated
+runtime regression.
