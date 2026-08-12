@@ -3,9 +3,9 @@
 -- | Effects in the type (Aff for async), errors as values. The PS side owns
 -- | all routing, security headers, and error containment. The JS side
 -- | (App.ServerBun.js) is plumbing only — no app logic.
--- | Export list is explicit for one reason: `ErrorStatus` is exported as a
--- | type but NOT with its constructor, so `ErrorStatus 200` is unconstructible
--- | outside this module and `errorStatusCode` is the only way in.
+-- | Export list is explicit for the opaque `ErrorStatus` boundary and the
+-- | closed `RedirectKind` set. `ErrorStatus 200` is unconstructible outside
+-- | this module and `errorStatusCode` is the only way in.
 -- |
 -- | This was previously an open `module App.Server where`, which exports every
 -- | constructor — so the "constructor unexported" claim in the comment below
@@ -166,7 +166,7 @@ withCsp nonce response =
 -- Constructors
 -- ============================================================================
 
--- | Cache policy for every nonce-bearing HTML response.
+-- | Cache policy for successful HTML responses.
 -- |
 -- | `private` is not optional for a full page. Those embed a per-request CSP
 -- | nonce (`renderPage` and `renderShellOpen` both take one). A
@@ -217,7 +217,7 @@ ok body = okWith [] body
 -- | no nonce and no user data, and takes `private` as the conservative
 -- | default). Neither may be public.
 -- |
--- | Adding a `PubliclyCacheable` arm here would therefore *create* a hazard
+-- | Adding a public-cache arm here would therefore *create* a hazard
 -- | that does not currently exist: a caller could select it for a nonce-bearing
 -- | page and publish one visitor's nonce. Today that is unrepresentable. The
 -- | fix for "policy justified by who calls it" is to make the premise checked
@@ -279,13 +279,13 @@ errorCacheControl = Tuple "Cache-Control" "no-store"
 
 -- | HTML **error** response with a status and extra headers.
 -- |
--- | Named for what it is rather than what it renders. The previous name
--- | (`htmlResponse`) with a generic `Int` status implied any HTML response
--- | could use it, while the body unconditionally emits `no-store` — so a future
--- | successful page routed through it would have silently become
--- | non-cacheable. The status is now an `ErrorStatus`, so the constructor
--- | cannot be reached with a 2xx at all: the policy is enforced by the type
--- | rather than by every caller happening to be an error today.
+-- | Named for what it is rather than what it renders. The previous generic
+-- | status constructor implied any HTML response could use it, while the body
+-- | unconditionally emitted `no-store` — so a future successful page routed
+-- | through it would have silently become non-cacheable. The status is now an
+-- | `ErrorStatus`, so the constructor cannot be reached with a 2xx at all: the
+-- | policy is enforced by the type rather than by every caller happening to be
+-- | an error today.
 htmlErrorResponse :: String -> Array (Tuple String String) -> ErrorStatus -> Response
 htmlErrorResponse body extraHeaders (ErrorStatus status) =
   { status
@@ -312,10 +312,9 @@ internalError =
 -- |
 -- | Two rounds of iteration landed here. The first version baked `no-store`
 -- | into a generic constructor — a policy justified only by today's callers.
--- | The second made the policy a required `RedirectCaching` argument, which
--- | forced a decision but could not force a *sound* one: `PubliclyCacheable`
--- | remained pairable with a 302, and the status was a bare `Int`, so
--- | `redirect NeverStore 200 "/x"` was expressible too.
+-- | The second made the policy an independent argument, which forced a decision
+-- | but could not force a *sound* one: a public policy remained pairable with a
+-- | 302, and the status was a bare `Int`, so a non-3xx status was expressible too.
 -- |
 -- | HTTP already determines the pairing, so the caller has no free choice to
 -- | make: 301 and 308 are permanent and cacheable; 302, 303 and 307 are
@@ -335,6 +334,10 @@ data RedirectKind
   -- which is per-request state.
   | TemporaryRedirect
   -- ^ 307 — request-dependent, method-preserving.
+
+-- | The kind derives the status/policy pairing. For permanent kinds, callers
+-- | remain responsible for supplying a request-independent location; an
+-- | arbitrary `String` cannot prove that semantic property.
 
 derive instance eqRedirectKind :: Eq RedirectKind
 

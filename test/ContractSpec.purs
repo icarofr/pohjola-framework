@@ -476,9 +476,9 @@ spec = do
         `shouldEqual` Just "private, max-age=10"
 
     it "redirect status and cache policy are derived together, per kind" do
-      -- The previous design took a policy AND a bare Int status, so
-      -- `PubliclyCacheable` was pairable with a request-dependent 302, and
-      -- `redirect NeverStore 200 "/x"` was expressible. Deriving both from the
+      -- The previous design took a policy AND a bare Int status, so a public
+      -- policy was pairable with a request-dependent 302, and a non-3xx status
+      -- was expressible. Deriving both from the
       -- kind makes those combinations unrepresentable rather than merely
       -- undocumented — HTTP already fixes the pairing.
       let

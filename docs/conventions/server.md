@@ -47,9 +47,13 @@ HTML, so the claim was false in exactly the case it was broadest about.
 | Successful full pages, incl. streamed | `private, max-age=10` | `okWith`, `ok`, `streamResponse` (`htmlCacheControl`) |
 | AJAX fragments | `private, max-age=10` — same policy, **different reason** | `okWith` |
 | Errors (4xx/5xx) | `no-store` | `htmlErrorResponse`, `notFound`, `methodNotAllowed`, `internalError`, `tooManyRequests` (`errorCacheControl`) |
-| Redirects | caller declares `NeverStore` or `PubliclyCacheable` | `redirect`, `redirectVary` (`redirectCachePolicy`) |
+| Redirects | `RedirectKind` derives `public, max-age=3600` for 301/308 and `no-store` for 302/303/307 | `redirect`, `redirectVary` |
 | robots.txt, sitemap.xml, healthz | none — no nonce, genuinely public | `okText` |
 | Static files (test-only path) | `public, max-age=3600` | `fileResponse` |
+
+The `RedirectKind` type enforces the status/policy pairing. For 301/308,
+callers must still supply a request-independent location; that semantic property
+is not representable by an arbitrary `String`.
 
 `private` on full pages because each embeds a per-request CSP nonce and a
 shared cache would replay one visitor's nonce to everyone else; `max-age`
@@ -100,7 +104,8 @@ The data layer uses Bun's native `fetch` (`App.FetchBun`) — `Affjax.Node`'s
 ## Error pages
 
 `renderErrorPage` (in `App.Layout.Page`) — branded 404/500 with full layout,
-not plain text. `htmlResponse` — HTML response with custom status.
+not plain text. `htmlErrorResponse` — HTML error response with a bounded
+4xx/5xx status and `no-store` policy.
 
 ## Logging
 

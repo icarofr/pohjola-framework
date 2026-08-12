@@ -319,13 +319,14 @@ of how the sequence was chosen.)*
 
 # W6 outcome — cache policy, decided by measurement
 
-**Result: `Cache-Control: private, max-age=10` on every nonce-bearing HTML
-*success* response, plus the missing `Vary: x-alpine-request` on the streamed
-one.**
+**Result: successful full-page HTML responses use `Cache-Control: private,
+max-age=10` (and carry per-request nonces); AJAX fragment responses use the same
+success policy but do not carry nonces. The streamed response also gained the
+missing `Vary: x-alpine-request`.**
 
 *(Later qualified: errors are also nonce-bearing HTML and carry `no-store`
 instead — a transient 5xx must never answer a retry from cache. Redirects
-require an explicit `RedirectCaching` choice. The unqualified "every
+derive their policy from the closed `RedirectKind` set. The unqualified "every
 nonce-bearing HTML response" wording above was accurate when written and false
 once the error split landed; the full table is in
 `docs/conventions/server.md`.)*
@@ -353,19 +354,13 @@ never had: the **click** — the thing the user waits on — comes from cache.
 
 ## Why each part
 
-**`private` is not negotiable for a full page.** Those embed a per-request CSP
-nonce (`renderPage`, `renderShellOpen`, `renderErrorPage`). A shared cache
-storing one would replay a single visitor's nonce to every other visitor. CSP
-would not break — the cached response carries its own matching header — but the
-guarantee would be hollow, since a nonce's whole value is being unpredictable
-per response.
-
-*(Later corrected: this originally read "Every HTML response embeds a
-per-request CSP nonce", which is false — `renderFragment` emits no `<script>`
-tags and so carries no nonce at all. Fragments take `private` as a conservative
-default rather than a requirement. The W6 result above was qualified for errors
-in an earlier round and this rationale was not, which is the same partial pass.
-Both premises are now pinned by ContractSpec.)*
+**`private` is required for full pages.** Every full-page HTML response embeds a
+per-request CSP nonce (`renderPage`, `renderShellOpen`, `renderErrorPage`). A
+shared cache storing one would replay a single visitor's nonce to every other
+visitor. CSP would not break — the cached response carries its own matching
+header — but the guarantee would be hollow, since a nonce's whole value is being
+unpredictable per response. AJAX fragments intentionally emit no nonce; they use
+`private` as the conservative cache policy documented in `server.md`.
 
 **`max-age=10` is the trade, and it is small.** Within that window the
 visitor's own browser reuses one nonce. That is only exploitable by an attacker

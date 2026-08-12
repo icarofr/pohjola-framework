@@ -5,9 +5,13 @@
 // and reading CDP's fromDiskCache / fromPrefetchCache, which the Playwright
 // request API does not expose. See RECONCILIATION.md (appendix + W6).
 //
-// Current policy: HTML responses are `private, max-age=10`.
-//   * `private` because every HTML response embeds a per-request CSP nonce —
-//     a shared cache would replay one visitor's nonce to everyone else.
+// Current policy: successful full pages and AJAX fragments are
+// `private, max-age=10`; errors are `no-store`, and redirects derive their
+// policy from the closed RedirectKind set.
+//   * Full pages use `private` because they embed a per-request CSP nonce — a
+//     shared cache would replay one visitor's nonce to everyone else.
+//   * Fragments contain no nonce, but retain `private` as the conservative
+//     browser-cache policy.
 //   * `max-age` because without a freshness lifetime the response is explicit
 //     but never fresh, with no validator to revalidate against, so nothing is
 //     reused and the hover prefetch becomes pure overhead.
@@ -21,12 +25,12 @@ const TARGET = '/en/posts';
 test('HTML responses are private and carry no validators (W6)', async ({ request }) => {
   // Deterministic — no browser cache involved.
   //
-  // `private` because every HTML response embeds a per-request CSP nonce; a
-  // shared cache would replay one visitor's nonce to everyone else. `max-age`
-  // because without a freshness lifetime the response is explicit but never
-  // fresh, with no validator to revalidate against — so nothing is reused and
-  // the hover prefetch becomes pure overhead. No ETag/Last-Modified is emitted;
-  // the max-age is the whole freshness story.
+  // These are successful full pages, so `private` prevents a shared cache from
+  // replaying one visitor's per-request CSP nonce. `max-age` is required because
+  // without a freshness lifetime the response is explicit but never fresh, with
+  // no validator to revalidate against — so nothing is reused and the hover
+  // prefetch becomes pure overhead. No ETag/Last-Modified is emitted; the
+  // max-age is the whole freshness story.
   // See App.Server.htmlCacheControl and RECONCILIATION.md "W6 outcome".
   for (const path of ['/en', '/en/about', '/en/posts', '/en/posts/1']) {
     const res = await request.get(path);
@@ -145,16 +149,22 @@ test('the click is served from cache, not the network', async ({ page, context }
   await cdp.send('Network.enable');
 
   // One event stream, keyed by CDP requestId. The previous version captured
-  // bodies through a separate page.on('response') handler and matched the two
-  // by COUNT, which is cardinality within a phase, not identity — with two
-  // same-target GETs in the click phase, equal counts would have proved
-  // nothing. requestId ties each body to the exact response whose cache
-  // provenance is asserted.
+  // bodies through a separate page.on('response') handler and matched cache
+  // provenance to bodies by COUNT, which is cardinality within a phase, not
+  // identity. requestId ties each observed click response to its cache
+  // provenance; body shape is asserted separately by the fragment matrix.
   // Track method by requestId — Network.responseReceived does not carry it, and
   // treating every same-URL response as a click navigation would let a future
   // POST or subrequest contaminate the cardinality assertion.
   const methodOf = new Map();
-  cdp.on('Network.requestWillBeSent', (e) => methodOf.set(e.requestId, e.request.method));
+  const clickRequestIds = new Set();
+  let clickPhase = false;
+  cdp.on('Network.requestWillBeSent', (e) => {
+    methodOf.set(e.requestId, e.request.method);
+    if (clickPhase && e.request.method === 'GET' && e.request.url.includes(TARGET)) {
+      clickRequestIds.add(e.requestId);
+    }
+  });
 
   const seen = [];
   cdp.on('Network.responseReceived', (e) => {
@@ -176,7 +186,7 @@ test('the click is served from cache, not the network', async ({ page, context }
   await page.waitForTimeout(1000);
   const afterHover = seen.length;
 
-
+  clickPhase = true;
   await link.click();
   await page.waitForSelector('main');
   await page.waitForTimeout(1000);
@@ -188,8 +198,8 @@ test('the click is served from cache, not the network', async ({ page, context }
     `[prefetch-cache] responses during hover=${afterHover} ` +
       `total=${seen.length} servedFromCache=${cached.length}`
   );
-  seen.forEach((r, i) => {
-    const phase = i < afterHover ? 'load+hover' : 'click';
+  seen.forEach((r) => {
+    const phase = clickRequestIds.has(r.requestId) ? 'click' : 'load+hover';
     console.log(
       `[prefetch-cache]   #${i} (${phase}) ${r.status} ${r.url} ` +
         `disk=${r.fromDiskCache} prefetch=${r.fromPrefetchCache}`
@@ -199,7 +209,7 @@ test('the click is served from cache, not the network', async ({ page, context }
   // The hover must actually issue a request — otherwise this test proves nothing.
   expect(afterHover, 'hover should trigger a prefetch request').toBeGreaterThan(0);
 
-  const clickResponses = seen.slice(afterHover);
+  const clickResponses = seen.filter((r) => clickRequestIds.has(r.requestId));
 
   // W6 outcome, asserted on the CLICK specifically.
   //
@@ -215,10 +225,11 @@ test('the click is served from cache, not the network', async ({ page, context }
   //                         validator to revalidate against
   //   private, max-age=10   click served from disk cache  <- current
   //
-  // `private` is required regardless: every HTML response embeds a per-request
-  // CSP nonce, and a shared cache would replay one visitor's nonce to everyone.
-  // The max-age is what makes the response reusable by the visitor's own
-  // browser within the hover-to-click window.
+  // `private` is required for full-page responses because each embeds a
+  // per-request CSP nonce, and a shared cache would replay one visitor's nonce
+  // to everyone. Fragments retain it as a conservative browser-cache policy.
+  // The max-age is what makes successful responses reusable by that visitor's
+  // own browser within the hover-to-click window.
   const clickFromCache = clickResponses.filter(
     (r) => r.fromDiskCache || r.fromPrefetchCache
   );
@@ -244,46 +255,14 @@ test('the click is served from cache, not the network', async ({ page, context }
       'navLink self-target guard in App.Alpine.'
   ).toBe(1);
 
-  // Cache provenance alone does not prove the body was the right SHAPE.
-  //
-  // An earlier version read #content.innerHTML AFTER the swap. That cannot
-  // fail for the reason it claimed: HTML fragment parsing discards <!DOCTYPE>
-  // and <html>, so assigning a whole document as innerHTML reads back without
-  // them. Measured — the assertion was structurally incapable of detecting the
-  // defect it was written for.
-  //
-  // The response body is captured off the wire instead, before any parsing.
-  // Body fetched BY requestId — true correlation, not counts matched across two
-  // event streams.
-  //
-  // Retrieval is allowed to fail. CDP does not guarantee a body for a
-  // cache-served or evicted resource, and these responses are specifically
-  // expected to come from cache — so making retrieval a precondition would let
-  // a VALID cache hit fail the test before any shape assertion ran. That would
-  // turn body availability into the cache-policy contract, which it is not.
-  //
-  // The escape hatch is bounded: at least one body must have been inspected, so
-  // the shape check cannot silently become vacuous by always skipping.
-  let inspected = 0;
+  // Body shape is covered by the fragment signal-matrix test above. Do not call
+  // Network.getResponseBody here: a valid cache-served response may have no
+  // retrievable CDP body. This test owns request identity, method, status, URL,
+  // and cache origin; the matrix owns raw response shape.
   for (const r of clickResponses) {
+    expect(methodOf.get(r.requestId), 'the click navigation must be GET').toBe('GET');
     expect(r.status, 'the click response should be a 200').toBe(200);
     expect(r.url, 'the correlated response must be the target URL').toContain(TARGET);
-
-    let body;
-    try {
-      ({ body } = await cdp.send('Network.getResponseBody', { requestId: r.requestId }));
-    } catch {
-      continue; // body unavailable for this cached response — not a policy failure
-    }
-    inspected += 1;
-    expect(body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
-    expect(body, 'a fragment response must not be a whole document').not.toContain('<html');
-    expect(body, 'a fragment response must carry the swap target').toContain('id="content"');
   }
-  expect(
-    inspected,
-    'at least one click response body must have been inspected — if every ' +
-      'retrieval is skipped this assertion is vacuous and the shape is unproven'
-  ).toBeGreaterThan(0);
   expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });

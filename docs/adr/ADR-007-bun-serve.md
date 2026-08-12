@@ -77,13 +77,14 @@ prefetch when the link's target is the route already shown, and every nav-shaped
 link (header nav, footer nav, logo) now uses it. Re-measured, a click costs one
 request. The hover prefetch remains, and is served from the prefetch cache.
 
-**Resolved (W6).** Nonce-bearing HTML responses carry
-`Cache-Control: private, max-age=10`; error responses carry `no-store`.
-`private` because each response embeds a per-request CSP nonce and a shared
-cache would replay one visitor's nonce to everyone else; the `max-age` is what
-makes the response reusable by the visitor's own browser, so the click is now
-served from cache rather than the network. Errors are excluded because a
-transient 5xx must never be answered from cache on retry.
+**Resolved (W6).** Successful full-page HTML responses carry
+`Cache-Control: private, max-age=10`; AJAX fragments use the same conservative
+browser-cache policy without carrying a nonce; error responses carry `no-store`.
+`private` is required for full pages because each embeds a per-request CSP nonce
+and a shared cache would replay one visitor's nonce to everyone else. The
+`max-age` makes successful responses reusable by that visitor's browser, so the
+click is served from cache rather than the network. Errors are excluded because
+a transient 5xx must never be answered from cache on retry.
 
 That policy was arrived at by measurement, not reasoning: `private` alone made
 things worse (explicit but never fresh, nothing to revalidate against, so
