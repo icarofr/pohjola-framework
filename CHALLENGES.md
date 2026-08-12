@@ -935,3 +935,69 @@ here rather than quietly fixed.
 Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
 clean, `make test` 189/189, `make test/e2e` 44/44. Both new invariants confirmed
 to fail under deliberate mutation before being accepted as passing.
+
+---
+
+# Challenge of the implementation at `b8b58dfa`
+
+The pull correctly closes the prior round's 429, fragment-matrix, response-body,
+and cache-isolation findings. The new `ErrorStatus` boundary is not as strong as
+the implementation and ledger claim, however. No tests were run in this review,
+per instruction.
+
+## Findings
+
+### Medium — `ErrorStatus` is neither opaque nor range-safe
+
+`App.Server` uses an open module declaration (`src/App/Server.purs:6`), so the
+newtype constructor `ErrorStatus(..)` is exported despite the comment saying the
+constructor is unexported (`src/App/Server.purs:168-178`). Any importing module
+can therefore construct an arbitrary wrapped status without using the smart
+constructor. Even through `errorStatusCode`, every integer `>= 400` is accepted,
+including 600 and 999, although the documented type is a 4xx/5xx status
+(`src/App/Server.purs:168-178`). Those values can reach the Bun `Response` status
+boundary (`src/App/ServerBun.js:38-44`) outside the claimed HTTP range. The test
+only checks 200, 302, and 404 (`test/ContractSpec.purs:438-443`). Add an explicit
+export list that hides the constructor and constrain the smart constructor to
+400..599 (or represent rejection with `Maybe`/`Either`).
+
+The same comment says the constructor “rejects” values below 400, but the
+implementation silently rewrites them to 500. Either change the API semantics or
+describe the clamping accurately.
+
+### Medium — callers can override the `no-store` policy
+
+`htmlErrorResponse` appends `extraHeaders` after `errorCacheControl`
+(`src/App/Server.purs:204-208`). The Bun bridge applies duplicate headers with
+`Headers.set` in iteration order (`src/App/ServerBun.js:38-40`), so a caller can
+pass a second `Cache-Control` and replace `no-store`. Current callers pass only
+`Vary`, but the new claim says the policy is enforced by the type. Put the policy
+after caller-supplied headers, reject a caller-supplied cache policy, or narrow
+the claim to current call sites.
+
+### Low — the “every non-2xx constructor” test overstates its coverage
+
+The test manually enumerates error responses and then calls them “every non-2xx
+constructor” (`test/ContractSpec.purs:422-437`). `redirect` and `redirectVary`
+are 3xx response constructors and are not included; that may be intentional, but
+the title is inaccurate. The hand-maintained list also cannot automatically fail
+when a new response constructor is added, despite the comment claiming that a
+sixth one would fail. Rename the assertion to describe the error set it actually
+enumerates and keep the cache policy decision for redirects explicit.
+
+### Low — the captured E2E body is not correlated to the click response
+
+The test tracks click provenance in `seen` but captures bodies independently via
+`page.on('response')` (`e2e/prefetch-cache.spec.js:126-156,180-208`). It only
+requires one or more bodies and validates every captured body
+(`e2e/prefetch-cache.spec.js:234-239`); it does not prove that the body checked is
+the same response identified as the single cached click. Correlate the response
+event/request with the CDP entry, or assert exact body/cardinality and response
+status for the click.
+
+### Low — W1 remains open in the reconciliation work-item table
+
+The D5 section is now correctly marked historical/resolved
+(`RECONCILIATION.md:126-133`), but the derived work-item table still lists W1 as
+open (`RECONCILIATION.md:302-307`). Mark the row resolved or explicitly annotate
+the table as historical so the new status is not contradicted elsewhere.
