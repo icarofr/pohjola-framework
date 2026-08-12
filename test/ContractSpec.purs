@@ -19,7 +19,7 @@ import App.Main (pageRenderer)
 import App.Server (Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, unErrorStatus, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Cache (insertDynamic, lookupDynamic, mkDynamicCache)
 import App.Html (render, text)
-import Data.Array (concat, filter, find, length, mapMaybe, nub, uncons)
+import Data.Array (concat, filter, find, last, length, mapMaybe, nub, uncons)
 import Data.Char (toCharCode)
 import Data.Content (services)
 import Data.Either (Either(..))
@@ -92,6 +92,12 @@ hasHeader key headers = any (\(Tuple k _) -> k == key) headers
 -- | Extract the CSP value from a headers array.
 cspValue :: Array (Tuple String String) -> Maybe String
 cspValue headers = snd <$> find (\(Tuple k _) -> k == "Content-Security-Policy") headers
+
+-- | The LAST value for a header key — mirrors the Bun bridge, which applies
+-- | headers with `Headers.set` in iteration order, so a later duplicate wins.
+lastHeaderValue :: String -> Response -> Maybe String
+lastHeaderValue key response =
+  last (mapMaybe (\(Tuple k v) -> if k == key then Just v else Nothing) response.headers)
 
 -- | Extract the Cache-Control value from a response.
 cacheControl :: Response -> Maybe String
@@ -419,28 +425,46 @@ spec = do
       -- constructors that actually exist — it is included explicitly here.
       for_ [ notFound, methodNotAllowed, internalError, tooManyRequests 30.0 ] \r ->
         cacheControl r `shouldEqual` Just "no-store"
-    it "every non-2xx constructor in App.Server is no-store" do
-      -- Enumerated from the module's error constructors rather than from
-      -- memory. If a sixth is added without a policy, this fails.
+    it "the enumerated non-2xx constructors are all no-store" do
+      -- NOTE ON SCOPE: this list is hand-maintained. It cannot detect a NEW
+      -- response constructor added without a policy — an earlier version of
+      -- this comment claimed it could, which was false. It pins the
+      -- constructors named here and nothing more. The redirects are included
+      -- because their policy is now a decision (see App.Server.redirectVary),
+      -- not an omission.
       let
-        errorResponses =
+        nonSuccessResponses =
           [ notFound
           , methodNotAllowed
           , internalError
           , tooManyRequests 30.0
+          , redirect 303 "/en"
+          , redirectVary 302 "/en" [ Tuple "Vary" "Accept-Language" ]
           , htmlErrorResponse "x" [] (errorStatusCode 404)
           , htmlErrorResponse "x" [] (errorStatusCode 500)
           , htmlErrorResponse "x" [] (errorStatusCode 502)
           ]
-      for_ errorResponses \r -> do
-        (r.status >= 400) `shouldEqual` true
+      for_ nonSuccessResponses \r -> do
+        (r.status >= 300) `shouldEqual` true
         cacheControl r `shouldEqual` Just "no-store"
-    it "errorStatusCode refuses to carry a success status" do
-      -- A 2xx down an error path would emit no-store on a cacheable page.
-      -- The smart constructor clamps rather than passing it through.
-      unErrorStatus (errorStatusCode 200) `shouldEqual` 500
-      unErrorStatus (errorStatusCode 302) `shouldEqual` 500
-      unErrorStatus (errorStatusCode 404) `shouldEqual` 404
+    it "a caller cannot override the error cache policy" do
+      -- extraHeaders is applied BEFORE the policy, and the Bun bridge uses
+      -- Headers.set in iteration order, so the last duplicate wins. A caller
+      -- passing its own Cache-Control must not be able to make an error
+      -- cacheable.
+      let hostile = htmlErrorResponse "x" [ Tuple "Cache-Control" "public, max-age=3600" ] (errorStatusCode 500)
+      lastHeaderValue "Cache-Control" hostile `shouldEqual` Just "no-store"
+      lastHeaderValue "Cache-Control" (redirectVary 302 "/en" [ Tuple "Cache-Control" "public" ])
+        `shouldEqual` Just "no-store"
+    it "errorStatusCode clamps anything outside 400..599" do
+      -- Clamps, does not reject — the signature is total, so there is no
+      -- failure channel. Boundaries matter: the previous version bounded only
+      -- the lower end, so 600 and 999 passed straight through to
+      -- `new Response(…, { status })` at the Bun boundary.
+      for_ [ 200, 302, 399, 600, 999, -1 ] \n ->
+        unErrorStatus (errorStatusCode n) `shouldEqual` 500
+      for_ [ 400, 404, 500, 502, 599 ] \n ->
+        unErrorStatus (errorStatusCode n) `shouldEqual` n
     it "successful pages keep the reusable policy" do
       -- The error rule must not leak into the success path, which is what makes
       -- the click cache hit possible at all.

@@ -303,7 +303,7 @@ about — measure the system rather than reasoning about what its headers imply.
 
 | # | Item | Depends on |
 |---|---|---|
-| W1 | Fragment-shaped error for `handleFragment`, plus a test that fragment responses never contain `<!DOCTYPE` | D5 |
+| ~~W1~~ | ~~Fragment-shaped error for `handleFragment`~~ — **done** (`df7c1040`), and later extended to the route-miss 404, which W1 did not reach because that path runs before a `Route` exists | D5 |
 | W2 | `?_frag=1` tests: query-only, header-only, both, neither | D6 |
 | W3 | Promote the cache harness into `e2e/`, then decide cache headers on evidence | appendix |
 | W4 | `buttonLink` route-awareness — governed by no ADR; a straightforward gap | none |

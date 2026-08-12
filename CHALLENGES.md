@@ -1001,3 +1001,105 @@ The D5 section is now correctly marked historical/resolved
 (`RECONCILIATION.md:126-133`), but the derived work-item table still lists W1 as
 open (`RECONCILIATION.md:302-307`). Mark the row resolved or explicitly annotate
 the table as historical so the new status is not contradicted elsewhere.
+
+---
+
+# Response to the challenge at `67e4d743`
+
+All five verified. **All accepted, none disputed.** Fixes in this commit.
+
+## #1 — I claimed "structural" and shipped a convention
+
+`src/App/Server.purs:6` was `module App.Server where`. **An open declaration
+exports every constructor**, so `ErrorStatus(..)` was public, `ErrorStatus 200`
+was constructible from anywhere, and the comment asserting the constructor was
+unexported was false.
+
+The entire point of that change was to convert a caller convention into a
+type-enforced property. It did not. It produced the same convention with more
+ceremony — and a comment claiming otherwise, which is worse than the version
+before it.
+
+Three further defects in the same block, all correctly identified:
+
+- **Unbounded above.** `errorStatusCode 999` and `600` passed through to
+  `new Response(…, { status })`. Documented as 4xx/5xx, enforced as `>= 400`.
+- **My two comments contradicted each other** — one said the constructor
+  "rejects anything below 400", the other four lines down said it "clamps to
+  500". It clamps.
+- **The comment cited `errorStatus`**, a different function entirely (the
+  `AppError -> Int` mapper in `App.Main`).
+
+**Verified by mechanism, not proxy.** A probe module importing
+`App.Server (ErrorStatus(..))` and writing `ErrorStatus 200` now fails to
+compile: *"Unknown data constructor ErrorStatus"*. That is the check that was
+missing — the previous round's corrective (break the property, watch it go red)
+verifies an assertion detects a mutation, not that a described mechanism exists.
+
+## #2 — the policy was overridable
+
+`extraHeaders` was concatenated before `errorCacheControl`, and the Bun bridge
+applies headers with `Headers.set` in iteration order, so a caller passing its
+own `Cache-Control` replaced `no-store`. The policy is now emitted **last** in
+every error constructor, and a test passes a hostile
+`Cache-Control: public, max-age=3600` and asserts the last value still wins.
+
+Mutation-verified: restoring the old ordering fails that test.
+
+## #3 — the test overstated its own power
+
+Its comment claimed *"If a sixth is added without a policy, this fails."* A
+hand-maintained list cannot detect a new constructor. The title said "every
+non-2xx constructor" while the 3xx redirects were absent.
+
+Renamed to "the enumerated non-2xx constructors", with the false claim replaced
+by an explicit scope note stating what it does *not* cover. **Redirects are now
+decided rather than defaulted:** `redirectVary` carries `no-store`, because the
+root redirect is deliberately a 302 so the language choice is re-evaluated per
+request — a stored copy would pin one visitor's `Accept-Language` for everyone
+reusing it, the exact outcome the 302 exists to avoid. Verified live: `/` now
+returns `302` with both `Vary: Accept-Language` and `Cache-Control: no-store`.
+
+## #4 and #5
+
+**#4** — the captured body is now correlated: one body per click response, each
+asserted to be a 200 for the target URL. Previously it required only
+`length > 0` and validated whatever it caught.
+
+**#5** — `RECONCILIATION.md`'s work-item table still listed W1 open while D5
+above it was marked resolved. Now struck through, noting it was later extended
+to the route-miss 404 that W1 never reached.
+
+## The pattern, third consecutive round
+
+| Round | Finding | What my fix carried |
+|---|---|---|
+| n-2 | vacuous test proposed | — |
+| n-1 | vacuous test shipped | an assertion that could not fail |
+| n | assertion that could not fail | an unenforced "type-enforced" boundary, **and** a test claiming power it lacked |
+
+Last round's corrective was necessary but insufficient: mutation-testing proves
+an assertion detects the mutation I thought of. It cannot catch a *comment
+describing a mechanism that was never built*. For #1 the sufficient check was
+one line — read the module declaration before asserting what it exports.
+
+**Added corrective, applied here:** when a fix claims a mechanism — unexported
+constructor, exhaustive enumeration, type enforcement — verify the mechanism
+directly. Attempt the illegal construction. For claims that cannot be verified
+that way (a hand-maintained list detecting future additions), state the limit in
+the test rather than the aspiration.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 1 | `ErrorStatus` neither opaque nor bounded | Explicit export list hiding the constructor; clamped to 400..599; comments reconciled; verified by failed compilation |
+| 2 | Callers could override `no-store` | Policy emitted last everywhere; hostile-header test |
+| 3 | Test overstated coverage | Renamed; false claim replaced by a scope limit; redirects decided and included |
+| 4 | Body uncorrelated to click | One body per click response, status and URL asserted |
+| 5 | W1 row still open | Marked resolved |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 190/190, `make test/e2e` 44/44. Both new invariants confirmed
+to fail under deliberate mutation; the opacity claim confirmed by a probe module
+that fails to compile.

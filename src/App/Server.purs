@@ -3,7 +3,49 @@
 -- | Effects in the type (Aff for async), errors as values. The PS side owns
 -- | all routing, security headers, and error containment. The JS side
 -- | (App.ServerBun.js) is plumbing only — no app logic.
-module App.Server where
+-- | Export list is explicit for one reason: `ErrorStatus` is exported as a
+-- | type but NOT with its constructor, so `ErrorStatus 200` is unconstructible
+-- | outside this module and `errorStatusCode` is the only way in.
+-- |
+-- | This was previously an open `module App.Server where`, which exports every
+-- | constructor — so the "constructor unexported" claim in the comment below
+-- | was false and the boundary was still a convention. Adding a member here
+-- | without thinking is how that regresses.
+module App.Server
+  ( Method(..)
+  , Request
+  , ResponseBody(..)
+  , Response
+  , ErrorStatus
+  , errorStatusCode
+  , unErrorStatus
+  , securityHeaders
+  , cspWithNonce
+  , withCsp
+  , htmlCacheControl
+  , errorCacheControl
+  , ok
+  , okWith
+  , okText
+  , htmlErrorResponse
+  , notFound
+  , methodNotAllowed
+  , internalError
+  , redirect
+  , redirectVary
+  , tooManyRequests
+  , withRequestId
+  , fileResponse
+  , streamResponse
+  , serveStatic
+  , serve
+  , nextRequestId
+  , parseMethod
+  , parsePath
+  , parseQuery
+  , headersToMap
+  , isUnsafePath
+  ) where
 
 import Prelude
 
@@ -165,23 +207,36 @@ okText :: String -> String -> Response
 okText contentType body =
   { status: 200, headers: securityHeaders <> [ Tuple "Content-Type" contentType ], body: StringBody body }
 
--- | A 4xx/5xx status. Constructor unexported: values come only from
--- | `errorStatus`, which rejects anything below 400. This is what keeps
--- | `htmlErrorResponse`'s `no-store` from being a convention about who happens
--- | to call it.
+-- | An HTTP error status, guaranteed to be in 400..599.
+-- |
+-- | Exported as a type only — the constructor is withheld by the export list
+-- | above, so `errorStatusCode` is the sole way to obtain one. That is what
+-- | keeps `htmlErrorResponse`'s `no-store` from being a convention about who
+-- | happens to call it today.
 newtype ErrorStatus = ErrorStatus Int
 
--- | Smart constructor. Anything under 400 is not an error and must not be
--- | answered with `no-store`; it clamps to 500 rather than silently emitting a
--- | success status down an error path.
+-- | Smart constructor. **Clamps rather than rejects** — the signature is total,
+-- | so there is no failure channel to report through.
+-- |
+-- | Out-of-range inputs become 500: anything below 400 is a success or redirect
+-- | status that must never be answered with `no-store`, and anything above 599
+-- | is not a valid HTTP status at all and would otherwise reach `new Response`
+-- | at the Bun boundary. The previous version bounded only the lower end, so
+-- | `errorStatusCode 999` passed through.
 errorStatusCode :: Int -> ErrorStatus
-errorStatusCode n = ErrorStatus (if n >= 400 then n else 500)
+errorStatusCode n = ErrorStatus (if n >= 400 && n <= 599 then n else 500)
 
 -- | The wrapped status, for tests and response construction.
 unErrorStatus :: ErrorStatus -> Int
 unErrorStatus (ErrorStatus n) = n
 
 -- | Cache policy for error responses: never store them.
+-- |
+-- | Emitted **last** in every error constructor. The Bun bridge applies headers
+-- | with `Headers.set` in iteration order (`ServerBun.js`), so a duplicate key
+-- | later in the array wins. Placing this after caller-supplied `extraHeaders`
+-- | means a caller cannot replace the policy by passing its own
+-- | `Cache-Control` — previously it came first and was overridable.
 -- |
 -- | `htmlCacheControl`'s `max-age` exists so a hover prefetch can be reused by
 -- | the click. Applied to an error that is exactly wrong: a transient 502 or
@@ -204,29 +259,42 @@ errorCacheControl = Tuple "Cache-Control" "no-store"
 htmlErrorResponse :: String -> Array (Tuple String String) -> ErrorStatus -> Response
 htmlErrorResponse body extraHeaders (ErrorStatus status) =
   { status
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", errorCacheControl ] <> extraHeaders
+  , headers: securityHeaders
+      <> [ Tuple "Content-Type" "text/html; charset=utf-8" ]
+      <> extraHeaders
+      <> [ errorCacheControl ]
   , body: StringBody body
   }
 
 notFound :: Response
 notFound =
-  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Not Found" }
+  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Not Found" }
 
 methodNotAllowed :: Response
 methodNotAllowed =
-  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Method Not Allowed" }
+  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Method Not Allowed" }
 
 internalError :: Response
 internalError =
-  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8", errorCacheControl ], body: StringBody "Internal Server Error" }
+  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Internal Server Error" }
 
 redirect :: Int -> String -> Response
 redirect status location = redirectVary status location []
 
+-- | Redirects are `no-store` too, decided rather than defaulted.
+-- |
+-- | The root redirect is deliberately a 302 because the language choice must be
+-- | re-evaluated per request (`App.Main.redirectRoot`); a stored copy would pin
+-- | one visitor's `Accept-Language` for everyone reusing it, which is the exact
+-- | outcome the 302 was chosen to avoid. The form 303 carries a `?status=`
+-- | banner that is per-request state by the same argument as
+-- | `htmlCacheControl`.
+-- |
+-- | Policy emitted last so caller-supplied `extraHeaders` cannot replace it.
 redirectVary :: Int -> String -> Array (Tuple String String) -> Response
 redirectVary status location extraHeaders =
   { status
-  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders
+  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ errorCacheControl ]
   , body: StringBody ""
   }
 

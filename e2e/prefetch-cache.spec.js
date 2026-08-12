@@ -144,13 +144,18 @@ test('the click is served from cache, not the network', async ({ page, context }
 
   // Capture response bodies off the wire — page.on('response') gives the raw
   // body before the browser parses or swaps it.
-  const bodies = [];
+  //
+  // The handler is registered HERE, immediately before the click, so anything
+  // it records belongs to the click phase. Status and URL are captured with the
+  // body so the assertions can tie what was checked to what was measured,
+  // rather than validating whatever happened to be caught.
+  const clickBodies = [];
   page.on('response', async (res) => {
     if (res.url().includes(TARGET) && res.request().method() === 'GET') {
       try {
-        bodies.push(await res.text());
+        clickBodies.push({ url: res.url(), status: res.status(), body: await res.text() });
       } catch {
-        /* body already consumed or served from cache without one */
+        /* body already consumed or unavailable */
       }
     }
   });
@@ -231,11 +236,21 @@ test('the click is served from cache, not the network', async ({ page, context }
   // defect it was written for.
   //
   // The response body is captured off the wire instead, before any parsing.
-  expect(bodies.length, 'a click response body should have been captured').toBeGreaterThan(0);
-  for (const body of bodies) {
-    expect(body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
-    expect(body, 'a fragment response must not be a whole document').not.toContain('<html');
-    expect(body, 'a fragment response must carry the swap target').toContain('id="content"');
+  // Correlated to the click, not merely "some body we caught": one body per
+  // click response, each a 200 for the target URL. An earlier version asserted
+  // only `length > 0` and validated whatever it captured, which could not
+  // distinguish the click response from any other.
+  expect(
+    clickBodies.length,
+    'expected exactly one captured body per click response'
+  ).toBe(clickResponses.length);
+
+  for (const r of clickBodies) {
+    expect(r.status, 'the click response should be a 200').toBe(200);
+    expect(r.url, 'the captured body must be the target URL').toContain(TARGET);
+    expect(r.body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
+    expect(r.body, 'a fragment response must not be a whole document').not.toContain('<html');
+    expect(r.body, 'a fragment response must carry the swap target').toContain('id="content"');
   }
   expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });
