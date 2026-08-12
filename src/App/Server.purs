@@ -18,7 +18,8 @@ module App.Server
   , Response
   , ErrorStatus
   , errorStatusCode
-  , RedirectCaching(..)
+  , RedirectKind(..)
+  , redirectStatus
   , redirectCachePolicy
   , securityHeaders
   , cspWithNonce
@@ -307,46 +308,64 @@ internalError :: Response
 internalError =
   { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Internal Server Error" }
 
--- | Whether a redirect may be stored by a cache. Required at every call site.
+-- | The kind of redirect, which fixes BOTH the status code and the cache policy.
 -- |
--- | The previous version baked `no-store` into the generic constructor, which
--- | was correct for both existing callers and wrong as an API: a future 301 or
--- | 308 is permanently cacheable by definition and would have silently
--- | inherited the opposite policy. That is the same defect — a public generic
--- | constructor carrying a policy justified only by today's callers — that
--- | `ErrorStatus` was introduced to remove from `htmlErrorResponse`, so it is
--- | removed the same way: the decision becomes an argument the compiler
--- | demands.
-data RedirectCaching
-  = NeverStore
-  -- ^ Must be re-evaluated per request. The root redirect is deliberately a
-  -- 302 because the language choice depends on `Accept-Language`; a stored copy
-  -- would pin one visitor's language for everyone reusing it, the exact outcome
-  -- the 302 exists to avoid. The form 303 carries a `?status=` banner, which is
-  -- per-request state by the same argument as `htmlCacheControl`.
-  | PubliclyCacheable
+-- | Two rounds of iteration landed here. The first version baked `no-store`
+-- | into a generic constructor — a policy justified only by today's callers.
+-- | The second made the policy a required `RedirectCaching` argument, which
+-- | forced a decision but could not force a *sound* one: `PubliclyCacheable`
+-- | remained pairable with a 302, and the status was a bare `Int`, so
+-- | `redirect NeverStore 200 "/x"` was expressible too.
+-- |
+-- | HTTP already determines the pairing, so the caller has no free choice to
+-- | make: 301 and 308 are permanent and cacheable; 302, 303 and 307 are
+-- | request-dependent and must not be stored. Encoding the kind rather than the
+-- | policy makes the invalid combinations unrepresentable instead of merely
+-- | undocumented.
+data RedirectKind
+  = MovedPermanently
+  -- ^ 301 — permanent, cacheable.
+  | PermanentRedirect
+  -- ^ 308 — permanent, cacheable, method-preserving.
+  | Found
+  -- ^ 302 — request-dependent. The root language redirect: a stored copy would
+  -- pin one visitor's `Accept-Language` for everyone reusing it.
+  | SeeOther
+  -- ^ 303 — post/redirect/get. The form response carries a `?status=` banner,
+  -- which is per-request state.
+  | TemporaryRedirect
+  -- ^ 307 — request-dependent, method-preserving.
 
--- ^ Safe to store — a permanent redirect (301/308) whose target does not
--- depend on the request.
+derive instance eqRedirectKind :: Eq RedirectKind
 
-derive instance eqRedirectCaching :: Eq RedirectCaching
+-- | Status code for a redirect kind. Total, and the only source of a redirect
+-- | status — a non-3xx redirect is now unrepresentable.
+redirectStatus :: RedirectKind -> Int
+redirectStatus = case _ of
+  MovedPermanently -> 301
+  PermanentRedirect -> 308
+  Found -> 302
+  SeeOther -> 303
+  TemporaryRedirect -> 307
 
--- | The header a redirect emits for its declared caching intent. Both arms are
--- | explicit: there is no "no directive" arm, because an unstated policy is how
--- | the original defect arose.
-redirectCachePolicy :: RedirectCaching -> Tuple String String
+-- | Cache policy for a redirect kind. Derived from the kind, not chosen: the
+-- | permanent kinds are cacheable, the request-dependent ones never stored.
+redirectCachePolicy :: RedirectKind -> Tuple String String
 redirectCachePolicy = case _ of
-  NeverStore -> errorCacheControl
-  PubliclyCacheable -> Tuple "Cache-Control" "public, max-age=3600"
+  MovedPermanently -> Tuple "Cache-Control" "public, max-age=3600"
+  PermanentRedirect -> Tuple "Cache-Control" "public, max-age=3600"
+  Found -> errorCacheControl
+  SeeOther -> errorCacheControl
+  TemporaryRedirect -> errorCacheControl
 
-redirect :: RedirectCaching -> Int -> String -> Response
-redirect caching status location = redirectVary caching status location []
+redirect :: RedirectKind -> String -> Response
+redirect kind location = redirectVary kind location []
 
 -- | Policy emitted last so caller-supplied `extraHeaders` cannot replace it.
-redirectVary :: RedirectCaching -> Int -> String -> Array (Tuple String String) -> Response
-redirectVary caching status location extraHeaders =
-  { status
-  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ redirectCachePolicy caching ]
+redirectVary :: RedirectKind -> String -> Array (Tuple String String) -> Response
+redirectVary kind location extraHeaders =
+  { status: redirectStatus kind
+  , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ redirectCachePolicy kind ]
   , body: StringBody ""
   }
 

@@ -353,12 +353,19 @@ never had: the **click** — the thing the user waits on — comes from cache.
 
 ## Why each part
 
-**`private` is not negotiable.** Every HTML response embeds a per-request CSP
+**`private` is not negotiable for a full page.** Those embed a per-request CSP
 nonce (`renderPage`, `renderShellOpen`, `renderErrorPage`). A shared cache
 storing one would replay a single visitor's nonce to every other visitor. CSP
 would not break — the cached response carries its own matching header — but the
 guarantee would be hollow, since a nonce's whole value is being unpredictable
 per response.
+
+*(Later corrected: this originally read "Every HTML response embeds a
+per-request CSP nonce", which is false — `renderFragment` emits no `<script>`
+tags and so carries no nonce at all. Fragments take `private` as a conservative
+default rather than a requirement. The W6 result above was qualified for errors
+in an earlier round and this rationale was not, which is the same partial pass.
+Both premises are now pinned by ContractSpec.)*
 
 **`max-age=10` is the trade, and it is small.** Within that window the
 visitor's own browser reuses one nonce. That is only exploitable by an attacker

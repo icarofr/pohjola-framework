@@ -16,7 +16,7 @@ import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
 import App.Layout.Page (renderErrorFragment, renderErrorPage, renderFragment, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
 import App.Main (pageRenderer)
-import App.Server (RedirectCaching(..), Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
+import App.Server (RedirectKind(..), Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Cache (insertDynamic, lookupDynamic, mkDynamicCache)
 import App.Html (render, text)
 import Data.Array (concat, filter, find, last, length, mapMaybe, nub, uncons)
@@ -313,8 +313,8 @@ spec = do
     it "notFound" $ checkSecurityHeaders notFound
     it "methodNotAllowed" $ checkSecurityHeaders methodNotAllowed
     it "internalError" $ checkSecurityHeaders internalError
-    it "redirect" $ checkSecurityHeaders (redirect NeverStore 302 "/en")
-    it "redirectVary" $ checkSecurityHeaders (redirectVary NeverStore 302 "/en" [])
+    it "redirect" $ checkSecurityHeaders (redirect Found "/en")
+    it "redirectVary" $ checkSecurityHeaders (redirectVary Found "/en" [])
     it "tooManyRequests" $ checkSecurityHeaders (tooManyRequests 60.0)
     it "fileResponse" do
       let buf = ""
@@ -457,8 +457,8 @@ spec = do
           , methodNotAllowed
           , internalError
           , tooManyRequests 30.0
-          , redirect NeverStore 303 "/en"
-          , redirectVary NeverStore 302 "/en" [ Tuple "Vary" "Accept-Language" ]
+          , redirect SeeOther "/en"
+          , redirectVary Found "/en" [ Tuple "Vary" "Accept-Language" ]
           , htmlErrorResponse "x" [] (errorStatusCode 404)
           , htmlErrorResponse "x" [] (errorStatusCode 500)
           , htmlErrorResponse "x" [] (errorStatusCode 502)
@@ -475,14 +475,27 @@ spec = do
       lastHeaderValue "Cache-Control" (ok "<p>x</p>")
         `shouldEqual` Just "private, max-age=10"
 
-    it "a cacheable redirect is NOT forced to no-store" do
-      -- The point of RedirectCaching: a future 301/308 must be able to opt out.
-      -- Previously the generic constructor baked in no-store, so a permanently
-      -- cacheable redirect would have silently inherited the opposite policy.
-      lastHeaderValue "Cache-Control" (redirect PubliclyCacheable 301 "/en")
-        `shouldEqual` Just "public, max-age=3600"
-      lastHeaderValue "Cache-Control" (redirect NeverStore 302 "/en")
-        `shouldEqual` Just "no-store"
+    it "redirect status and cache policy are derived together, per kind" do
+      -- The previous design took a policy AND a bare Int status, so
+      -- `PubliclyCacheable` was pairable with a request-dependent 302, and
+      -- `redirect NeverStore 200 "/x"` was expressible. Deriving both from the
+      -- kind makes those combinations unrepresentable rather than merely
+      -- undocumented — HTTP already fixes the pairing.
+      let
+        check kind status policy = do
+          (redirect kind "/en").status `shouldEqual` status
+          lastHeaderValue "Cache-Control" (redirect kind "/en") `shouldEqual` Just policy
+      check MovedPermanently 301 "public, max-age=3600"
+      check PermanentRedirect 308 "public, max-age=3600"
+      check Found 302 "no-store"
+      check SeeOther 303 "no-store"
+      check TemporaryRedirect 307 "no-store"
+    it "every redirect kind emits a 3xx status" do
+      -- The status is no longer a caller-supplied Int, so a non-redirect
+      -- status cannot reach a redirect response at all.
+      for_ [ MovedPermanently, PermanentRedirect, Found, SeeOther, TemporaryRedirect ] \k -> do
+        ((redirect k "/en").status >= 300) `shouldEqual` true
+        ((redirect k "/en").status < 400) `shouldEqual` true
     it "a caller cannot override the error cache policy" do
       -- SCOPE: this asserts TUPLE ORDERING on the PureScript response — it
       -- models the Bun bridge (which applies headers with Headers.set in
@@ -493,7 +506,7 @@ spec = do
       -- consumes.
       let hostile = htmlErrorResponse "x" [ Tuple "Cache-Control" "public, max-age=3600" ] (errorStatusCode 500)
       lastHeaderValue "Cache-Control" hostile `shouldEqual` Just "no-store"
-      lastHeaderValue "Cache-Control" (redirectVary NeverStore 302 "/en" [ Tuple "Cache-Control" "public" ])
+      lastHeaderValue "Cache-Control" (redirectVary Found "/en" [ Tuple "Cache-Control" "public" ])
         `shouldEqual` Just "no-store"
     it "errorStatusCode clamps anything outside 400..599" do
       -- Clamps, does not reject — the signature is total, so there is no

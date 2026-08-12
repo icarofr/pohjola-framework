@@ -150,9 +150,15 @@ test('the click is served from cache, not the network', async ({ page, context }
   // same-target GETs in the click phase, equal counts would have proved
   // nothing. requestId ties each body to the exact response whose cache
   // provenance is asserted.
+  // Track method by requestId — Network.responseReceived does not carry it, and
+  // treating every same-URL response as a click navigation would let a future
+  // POST or subrequest contaminate the cardinality assertion.
+  const methodOf = new Map();
+  cdp.on('Network.requestWillBeSent', (e) => methodOf.set(e.requestId, e.request.method));
+
   const seen = [];
   cdp.on('Network.responseReceived', (e) => {
-    if (e.response.url.includes(TARGET)) {
+    if (e.response.url.includes(TARGET) && methodOf.get(e.requestId) === 'GET') {
       seen.push({
         requestId: e.requestId,
         url: e.response.url,
@@ -247,15 +253,37 @@ test('the click is served from cache, not the network', async ({ page, context }
   // defect it was written for.
   //
   // The response body is captured off the wire instead, before any parsing.
-  // Body fetched BY requestId for each click response — true correlation, not
-  // matching counts across two independent event streams.
+  // Body fetched BY requestId — true correlation, not counts matched across two
+  // event streams.
+  //
+  // Retrieval is allowed to fail. CDP does not guarantee a body for a
+  // cache-served or evicted resource, and these responses are specifically
+  // expected to come from cache — so making retrieval a precondition would let
+  // a VALID cache hit fail the test before any shape assertion ran. That would
+  // turn body availability into the cache-policy contract, which it is not.
+  //
+  // The escape hatch is bounded: at least one body must have been inspected, so
+  // the shape check cannot silently become vacuous by always skipping.
+  let inspected = 0;
   for (const r of clickResponses) {
-    const { body } = await cdp.send('Network.getResponseBody', { requestId: r.requestId });
     expect(r.status, 'the click response should be a 200').toBe(200);
     expect(r.url, 'the correlated response must be the target URL').toContain(TARGET);
+
+    let body;
+    try {
+      ({ body } = await cdp.send('Network.getResponseBody', { requestId: r.requestId }));
+    } catch {
+      continue; // body unavailable for this cached response — not a policy failure
+    }
+    inspected += 1;
     expect(body, 'a fragment response must not be a whole document').not.toContain('<!DOCTYPE');
     expect(body, 'a fragment response must not be a whole document').not.toContain('<html');
     expect(body, 'a fragment response must carry the swap target').toContain('id="content"');
   }
+  expect(
+    inspected,
+    'at least one click response body must have been inspected — if every ' +
+      'retrieval is skipped this assertion is vacuous and the shape is unproven'
+  ).toBeGreaterThan(0);
   expect(await page.locator('#content').count(), 'exactly one swap target').toBe(1);
 });

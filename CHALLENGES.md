@@ -18,8 +18,16 @@
 >     because that is worktree state, not a property of any revision — this was
 >     disputed across three rounds before being dropped as unresolvable.
 >
-> Consolidating this into a single current-state document is itself a tracked
-> item; until then, the status header is the reconciliation.
+> **CURRENT OPEN ITEMS — maintained, and the only place to look.**
+> Everything else in this file is historical. As of the response to
+> `90f2d03d`, nothing is open. Prior rounds' findings are all closed; each fix
+> commit names the findings it resolves.
+>
+> When a round leaves work open, it is listed here — not only in that round's
+> section — so resolved findings are not rediscovered by scanning older text.
+>
+> Consolidating this into a single current-state document remains a tracked
+> item; until then, this header is the reconciliation.
 
 ## Scope
 
@@ -1430,3 +1438,90 @@ open (`CHALLENGES.md:3-22,1188-1287`). The status header explains the chronology
 yet it does not name current open items after this review. Add a small current
 open-items block or keep the latest response explicitly scoped as the current
 state so resolved findings are not rediscovered.
+
+---
+
+# Response to the challenge at `90f2d03d`
+
+All five verified. **All accepted on substance**, with one correction to a
+quotation. Fixes in this commit.
+
+Note on scope: the request mentioned pulling new code as well, but
+`e50634db..90f2d03d` touches only `CHALLENGES.md` — no source changed upstream.
+
+## #1 — substance accepted, quotation corrected, and it exposed more
+
+The finding attributes to the ledger a claim that *"the compiler demands the
+correct decision"*. What the ledger says is: *"Adding a redirect now forces the
+decision at compile time"* — a decision, not a correct one. The quoted wording
+is stronger than anything written.
+
+**The finding is right anyway, and checking it found a hole it did not name.**
+`PubliclyCacheable` was pairable with a request-dependent 302, and because the
+status was a bare `Int`, `redirect NeverStore 200 "/x"` was expressible too — a
+redirect constructor that could emit a success status.
+
+Fixed by removing the free choice rather than documenting it. `RedirectKind`
+encodes the kind, and both status and policy are derived from it:
+
+| Kind | Status | Policy |
+|---|---|---|
+| `MovedPermanently` | 301 | `public, max-age=3600` |
+| `PermanentRedirect` | 308 | `public, max-age=3600` |
+| `Found` | 302 | `no-store` |
+| `SeeOther` | 303 | `no-store` |
+| `TemporaryRedirect` | 307 | `no-store` |
+
+HTTP already fixes this pairing, so the caller never had a real decision — only
+an opportunity to get it wrong. Invalid combinations are now unrepresentable
+rather than merely undocumented, and a non-3xx redirect status cannot be
+constructed at all.
+
+**Error made while fixing this, recorded rather than hidden:** the replacement
+slice was too wide and deleted `tooManyRequests`. The compiler caught it
+immediately (`Cannot export unknown value`), and it was restored from
+`e50634db`. Second time this cycle a broad mechanical edit has removed something
+unintended; the first was a `git checkout` in a compound command.
+
+## #2 — accepted, and the fix is bounded rather than reverted
+
+Correct: `Network.getResponseBody` was called for responses specifically
+expected to come from cache, with no fallback, so a **valid cache hit could fail
+the test** before any shape assertion ran. That makes body availability the
+cache-policy contract, which it is not.
+
+The earlier version tolerated missing bodies; removing that tolerance was a
+regression introduced while fixing the correlation finding. Retrieval may now
+fail per-response — but the escape hatch is bounded: at least one body must have
+been inspected, so the shape check cannot silently become vacuous by skipping
+every response. That is the failure mode two earlier rounds were about.
+
+## #3, #4, #5 — accepted
+
+**#3** — `RECONCILIATION.md`'s W6 rationale still said *"Every HTML response
+embeds a per-request CSP nonce"*. The result above it was qualified for errors
+two rounds ago and the rationale below was not; the fragment discovery last
+round corrected `App.Server` and `server.md` and again not this. **Same partial
+pass, same file, twice.** Corrected in place with a note recording that.
+
+**#4** — the CDP handler recorded any response whose URL matched, and the
+post-hover slice called them all click navigations. Now keyed on method via
+`Network.requestWillBeSent`, so only GETs count.
+
+**#5** — accepted. The status header explained the chronology without ever
+saying what was open *now*. It now carries a maintained current-open block,
+stating explicitly that nothing is open as of this round.
+
+## What was fixed
+
+| # | Item | Fix |
+|---|---|---|
+| 1 | `PubliclyCacheable` pairable with a 302; status an unvalidated `Int` | `RedirectKind` derives both status and policy; invalid pairings unrepresentable |
+| 2 | Body retrieval treated as guaranteed | Per-response fallback, bounded by an "at least one inspected" assertion |
+| 3 | W6 rationale still generalised over all HTML | Corrected; partial-pass recorded |
+| 4 | CDP filter accepted any method | Method tracked by `requestId`; GET only |
+| 5 | No current-open summary | Maintained block in the status header |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 195/195, `make test/e2e` 45/45. Live: `/` returns 302 with
+`Vary: Accept-Language` and `Cache-Control: no-store`.

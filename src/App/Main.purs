@@ -300,7 +300,7 @@ redirectRoot :: Map String String -> Aff Server.Response
 redirectRoot headers =
   -- 302 (not 301): the language preference redirect must be re-evaluated,
   -- and caches must vary on Accept-Language.
-  pure $ Server.redirectVary Server.NeverStore 302 (routeUrl lang Home) [ Tuple "Vary" "Accept-Language" ]
+  pure $ Server.redirectVary Server.Found (routeUrl lang Home) [ Tuple "Vary" "Accept-Language" ]
   where
   lang = detectLang $ fromMaybe "" $ Map.lookup "accept-language" headers
 
@@ -335,7 +335,7 @@ sameOriginOk cfg headers = case Map.lookup "origin" headers of
 -- | Success redirect back to the referring form, with banner status query.
 redirectStatus :: Lang -> Route -> FormStatus -> Aff Server.Response
 redirectStatus lang route status =
-  pure $ Server.redirect Server.NeverStore 303 (routeUrl lang route <> "?status=" <> formStatusQuery status)
+  pure $ Server.redirect Server.SeeOther (routeUrl lang route <> "?status=" <> formStatusQuery status)
 
 -- | Build a ResendConfig from the app config when the API key is present.
 resendConfig :: Config -> Maybe ResendConfig
