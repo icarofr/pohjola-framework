@@ -14,7 +14,7 @@ import App.Alpine (Flag(..), contentTarget, flagName, navLink, renderExpr, setFl
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
 import App.Layout.Head (renderJsonLd, escapeJson)
-import App.Layout.Page (renderErrorFragment, renderErrorPage, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
+import App.Layout.Page (renderErrorFragment, renderErrorPage, renderFragment, renderPage, renderShellOpen, renderShellClose, renderPrefetch)
 import App.Main (pageRenderer)
 import App.Server (RedirectCaching(..), Response, cspWithNonce, errorStatusCode, fileResponse, htmlErrorResponse, internalError, methodNotAllowed, notFound, ok, okText, okWith, redirect, redirectVary, securityHeaders, tooManyRequests)
 import App.Cache (insertDynamic, lookupDynamic, mkDynamicCache)
@@ -385,6 +385,25 @@ spec = do
             entries = length (Common.split (Pattern "^src/") gateLine) - 1
           entries `shouldEqual` length ffiAllowlist
 
+  describe "the success cache policy rests on a checked premise" do
+    -- The policy is documented as `private` because a full page embeds a
+    -- per-request CSP nonce. That premise is true for pages and FALSE for AJAX
+    -- fragments, which carry no nonce at all — they take `private` as a
+    -- conservative default, not a requirement. Both facts are pinned here so
+    -- the justification cannot quietly stop matching the code.
+    it "a full page carries a nonce" do
+      for_ staticRoutes \route ->
+        for_ allLangs \lang -> do
+          html <- renderStaticPage route lang
+          html `StrAssert.shouldContain` "nonce=\"test-nonce-123\""
+    it "a fragment carries NO nonce" do
+      -- renderFragment emits no <script> tags, so there is nothing to nonce.
+      -- If a nonce ever appears here, the fragment cache policy needs
+      -- rethinking and this test forces that conversation.
+      for_ allLangs \lang -> do
+        let frag = renderFragment lang Home (text "content")
+        frag `StrAssert.shouldNotContain` "nonce="
+
   describe "fragment responses are fragment-shaped" do
     -- A fragment response is swapped into #content by Alpine AJAX. If an error
     -- path answers with a full document, the client nests a complete
@@ -447,6 +466,15 @@ spec = do
       for_ nonSuccessResponses \r -> do
         (r.status >= 300) `shouldEqual` true
         cacheControl r `shouldEqual` Just "no-store"
+    it "a caller cannot override the SUCCESS cache policy either" do
+      -- okWith previously emitted htmlCacheControl before caller headers, so a
+      -- caller-supplied Cache-Control won. That was the same override defect
+      -- fixed for the error and redirect constructors and left behind here.
+      lastHeaderValue "Cache-Control" (okWith [ Tuple "Cache-Control" "public, max-age=3600" ] "<p>x</p>")
+        `shouldEqual` Just "private, max-age=10"
+      lastHeaderValue "Cache-Control" (ok "<p>x</p>")
+        `shouldEqual` Just "private, max-age=10"
+
     it "a cacheable redirect is NOT forced to no-store" do
       -- The point of RedirectCaching: a future 301/308 must be able to opt out.
       -- Previously the generic constructor baked in no-store, so a permanently

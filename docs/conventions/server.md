@@ -44,17 +44,31 @@ HTML, so the claim was false in exactly the case it was broadest about.
 
 | Responses | Policy | Constructor |
 |---|---|---|
-| Successful pages, incl. streamed | `private, max-age=10` | `okWith`, `ok`, `streamResponse` (`htmlCacheControl`) |
+| Successful full pages, incl. streamed | `private, max-age=10` | `okWith`, `ok`, `streamResponse` (`htmlCacheControl`) |
+| AJAX fragments | `private, max-age=10` — same policy, **different reason** | `okWith` |
 | Errors (4xx/5xx) | `no-store` | `htmlErrorResponse`, `notFound`, `methodNotAllowed`, `internalError`, `tooManyRequests` (`errorCacheControl`) |
 | Redirects | caller declares `NeverStore` or `PubliclyCacheable` | `redirect`, `redirectVary` (`redirectCachePolicy`) |
 | robots.txt, sitemap.xml, healthz | none — no nonce, genuinely public | `okText` |
 | Static files (test-only path) | `public, max-age=3600` | `fileResponse` |
 
-`private` on successful pages because each embeds a per-request CSP nonce and a
+`private` on full pages because each embeds a per-request CSP nonce and a
 shared cache would replay one visitor's nonce to everyone else; `max-age`
 because without a freshness lifetime the response is never reusable, which makes
 hover prefetch pure overhead. Both halves were established by measurement — see
 `RECONCILIATION.md` "W6 outcome" and `e2e/prefetch-cache.spec.js`.
+
+**Fragments share the policy for a different reason.** `renderFragment` emits no
+`<script>` tags and therefore carries no nonce at all — verified, a fragment
+response contains zero `nonce=` attributes. `private` there is a conservative
+default, not a requirement. The earlier wording ("every nonce-bearing HTML
+response") implied one justification covering both, which was false for half of
+`okWith`'s callers. ContractSpec now pins both facts — pages carry a nonce,
+fragments do not — so the justification cannot quietly stop matching the code.
+
+The policy header is emitted **last** in `okWith` too. It previously came first
+and was overridable by a caller-supplied `Cache-Control`, which was the same
+defect fixed for the error and redirect constructors and left behind on the
+success path.
 
 `no-store` on errors because a transient 5xx must never answer a retry from
 cache. Redirects require an explicit choice at the call site, so a future

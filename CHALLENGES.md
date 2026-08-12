@@ -1285,3 +1285,84 @@ table that should have accompanied the previous commit.
 
 Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
 clean, `make test` 191/191, `make test/e2e` 45/45.
+
+---
+
+# Self-initiated: `okWith`, and a premise that was never checked
+
+No new review had landed. This closes the one instance of the
+generic-constructor class that my own audit last round identified and left open,
+rather than waiting for it to be reported.
+
+## The concrete defect
+
+`okWith` emitted `htmlCacheControl` **before** caller-supplied headers. The Bun
+bridge applies headers with `Headers.set` in iteration order, so a caller
+passing its own `Cache-Control` replaced the policy. That is the identical
+override defect fixed for the error constructors and then for the redirect
+constructors — left behind on the success path both times, because each fix
+addressed the constructors named in the finding rather than the property.
+
+Policy is now emitted last. Mutation-verified: restoring the old ordering fails
+the new assertion.
+
+## The finding I did not expect
+
+Checking `okWith`'s callers rather than assuming them turned up something the
+documentation had been asserting falsely for three rounds.
+
+`okWith` serves two kinds of response: full pages via `renderPage`, and AJAX
+fragments via `renderFragment`. The policy is documented — in `server.md`, in
+`RECONCILIATION.md`, and in the `htmlCacheControl` comment — as `private`
+*because every HTML response embeds a per-request CSP nonce*.
+
+Measured against a running server:
+
+```
+full page  /en/about                          nonce="VfGjwl8ABJ/cbyD2TJJIiYNu"
+fragment   /en/about (x-alpine-request: true)  0 nonce attributes
+```
+
+`renderFragment` emits no `<script>` tags, so there is nothing to nonce. **The
+stated justification is false for half of `okWith`'s callers.** `private` is
+still right for fragments, but as a conservative default rather than a
+requirement — a different claim, and one nothing was checking.
+
+Both facts are now pinned: pages must carry a nonce, fragments must not.
+Mutation-verified by adding a nonced `<script>` to `renderFragment` and watching
+the premise test fail.
+
+## Why not a closed sum, as asked
+
+The instruction was to fix `okWith` "the same way" as `redirectVary`. The
+override half is identical and is fixed identically. The *closed-sum* half is
+not, and copying it mechanically would have made things worse:
+
+Redirects have two genuinely correct behaviours chosen by HTTP semantics — a 302
+must be re-evaluated, a 301 is permanently cacheable — so the caller has a real
+decision and the type forces it. Successful HTML has one: every response is
+either a nonce-bearing page (must never be shared-cached) or a fragment
+(conservative `private`). Neither may be public.
+
+Adding a `PubliclyCacheable` arm would therefore **create** a hazard that does
+not exist today: a caller could select it for a nonce-bearing page and publish
+one visitor's nonce. That is currently unrepresentable, and a one-arm sum forces
+nothing.
+
+The finding behind all three instances is *"policy justified by who calls it."*
+For redirects the remedy was to make the caller choose. Here it is to make the
+premise **checked** — which is why the two nonce assertions exist. Same defect,
+different correct remedy; the shape was never the point.
+
+## What was fixed
+
+| Item | Fix |
+|---|---|
+| `okWith` policy overridable by callers | Emitted last; mutation-verified |
+| Justification false for fragments | Corrected in `App.Server`, `server.md`; both premises pinned by assertion |
+| Class left open by my own audit | Closed without waiting for it to be reported |
+
+Verified: clean `spago build --strict` green, `make gate` green, `purs-tidy`
+clean, `make test` 194/194, `make test/e2e` 45/45. Live: pages and fragments
+both emit `private, max-age=10`; the page carries a nonce, the fragment does
+not.

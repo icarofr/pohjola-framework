@@ -167,8 +167,8 @@ withCsp nonce response =
 
 -- | Cache policy for every nonce-bearing HTML response.
 -- |
--- | `private` is not optional here. Each HTML response embeds a per-request CSP
--- | nonce (`renderPage`, `renderShellOpen`, `renderErrorPage` all take one). A
+-- | `private` is not optional for a full page. Those embed a per-request CSP
+-- | nonce (`renderPage` and `renderShellOpen` both take one). A
 -- | shared cache storing such a response would replay one visitor's nonce to
 -- | every other visitor, which destroys the property that makes a nonce worth
 -- | having — unpredictability per response. CSP itself would not break, since
@@ -187,6 +187,13 @@ withCsp nonce response =
 -- | reading the response — which same-origin policy prevents, and which would
 -- | permit immediate injection anyway. See RECONCILIATION.md "W6 outcome".
 -- |
+-- | AJAX fragments share this policy for a *different* reason, which the
+-- | previous wording obscured by saying "each HTML response embeds a nonce":
+-- | `renderFragment` emits no `<script>` tags and therefore no nonce at all
+-- | (verified — a fragment response contains zero `nonce=` attributes).
+-- | Fragments take `private` as a conservative default rather than a
+-- | requirement, and `max-age` for the same click-reuse reason as pages.
+-- |
 -- | This also settles ADR-007's worry that `Vary` "proved fragile": with
 -- | `private`, shared caches do not store these responses at all, so the CDN
 -- | mishandling that motivated the concern cannot arise. `Vary` still guards
@@ -197,10 +204,35 @@ htmlCacheControl = Tuple "Cache-Control" "private, max-age=10"
 ok :: String -> Response
 ok body = okWith [] body
 
+-- | Successful HTML response.
+-- |
+-- | Unlike `redirectVary`, this does **not** take a caching choice, and that is
+-- | deliberate rather than an oversight of the same class. Redirects have two
+-- | genuinely correct behaviours selected by HTTP semantics — a 302 must be
+-- | re-evaluated, a 301 is permanently cacheable — so the caller has a real
+-- | decision to make. Successful HTML here has one: every response this
+-- | constructor produces is either a full page (which embeds a per-request CSP
+-- | nonce and must never be shared-cached) or an AJAX fragment (which carries
+-- | no nonce and no user data, and takes `private` as the conservative
+-- | default). Neither may be public.
+-- |
+-- | Adding a `PubliclyCacheable` arm here would therefore *create* a hazard
+-- | that does not currently exist: a caller could select it for a nonce-bearing
+-- | page and publish one visitor's nonce. Today that is unrepresentable. The
+-- | fix for "policy justified by who calls it" is to make the premise checked
+-- | rather than to invent a choice — see the fragment/nonce assertions in
+-- | ContractSpec.
+-- |
+-- | Policy emitted **last**, so a caller-supplied `Cache-Control` in `hdrs`
+-- | cannot replace it. It previously came first and was overridable — the same
+-- | defect fixed for the error and redirect constructors, left behind here.
 okWith :: Array (Tuple String String) -> String -> Response
 okWith hdrs body =
   { status: 200
-  , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8", htmlCacheControl ] <> hdrs
+  , headers: securityHeaders
+      <> [ Tuple "Content-Type" "text/html; charset=utf-8" ]
+      <> hdrs
+      <> [ htmlCacheControl ]
   , body: StringBody body
   }
 
