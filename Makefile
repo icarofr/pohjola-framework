@@ -140,6 +140,13 @@ css-watch:
 	mkdir -p $(DIST_DIR)/css
 	$(BUN) x @tailwindcss/cli -i css/input.css -o $(DIST_DIR)/css/styles.css --watch
 
+## client-protocol: compile App.Datastar.Protocol to browser JS and embed it
+## (src/App/Layout/CompiledProtocol.purs) — same embed-at-build-time pattern
+## as `css`, for the shell-router's compiled (not hand-typed) parsing logic.
+.PHONY: client-protocol
+client-protocol:
+	$(BUN) scripts/embed-client-protocol.js
+
 # ==================================================================================== #
 # BUILD
 # ==================================================================================== #
@@ -153,7 +160,7 @@ bundle:
 
 ## build: production build (bundle JS + Tailwind + static assets)
 .PHONY: build
-build: css bundle
+build: css client-protocol bundle
 	# Copy static assets to dist directory
 	cp -r static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
 	# Ensure favicon is copied 
@@ -268,7 +275,7 @@ gen-sql:
 ## server origin, exported with its own default -- reusing it here would
 ## silently shadow this target's own default with the dev server's.)
 .PHONY: export-static
-export-static: css
+export-static: css client-protocol
 	rm -rf $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))
 	$(SPAGO) build --quiet
 	$(BUN) --eval "import('./output/App.Cli.ExportStatic/index.js').then(m => m.main())" -- $${PAGES_URL:+"--base-url=$(PAGES_URL)"} $${DOMAIN:+"--domain=$(DOMAIN)"} $${OUT:+"--out=$(OUT)"}

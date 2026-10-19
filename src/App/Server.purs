@@ -65,6 +65,7 @@ import Prelude
 
 import App.Bun (wyhash)
 import App.Datastar (datastarRequestHeader)
+import App.Datastar.Protocol (frameSsePatch)
 import App.Logger (Level(..))
 import App.Logger as AppLog
 import App.ServerBun (JsRequest, JsResponse, ReadableStream, generateNonce, serveImpl, sseEventStreamImpl)
@@ -538,13 +539,15 @@ streamResponse stream =
 -- | embedded newlines in a rendered fragment (verified: every rendered
 -- | fragment this session has been one continuous line), so the SSE `data:`
 -- | line doesn't need per-line splitting for a multi-line payload.
--- | Format verified against data-star.dev/docs.md:
--- |   event: datastar-patch-elements
--- |   data: elements <div id="hal">Content</div>
--- |   <blank line>
+-- | Delegates the actual framing to `App.Datastar.Protocol.frameSsePatch` —
+-- | the single source of truth this format has to stay in sync with: the
+-- | same module's `parseNavResponse` is compiled to browser JS and inlined
+-- | into the shell-router script (`App.Layout.Scripts`) to parse this exact
+-- | shape back out of a popstate re-fetch. One PureScript source, two
+-- | compiled targets, instead of the marker string living as two
+-- | independent hand-typed literals that could silently drift apart.
 datastarPatchElementsEvent :: String -> String
-datastarPatchElementsEvent fragmentHtmlString =
-  "event: datastar-patch-elements\ndata: elements " <> fragmentHtmlString <> "\n\n"
+datastarPatchElementsEvent = frameSsePatch
 
 -- | Wraps an already-built SSE event body in the ReadableStream + headers a
 -- | Datastar `@get` action expects: `text/event-stream`, `patchCacheControl`

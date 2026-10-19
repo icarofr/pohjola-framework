@@ -140,8 +140,15 @@ behaviour belongs on the server, not that the seam needs loosening.
   top on a real route change. Language
   switches carry `data-keep-scroll` and leave the window where it was.
   Back/forward re-fetches as a Datastar request with the same `?datastar={}`
-  identity, parses the `data: elements `
-  payload out of the SSE body, and replaces `#content` wholesale.
+  identity. Deciding whether the response is an SSE patch (live server) or a
+  whole prerendered document (static export, no server to frame one) and
+  extracting the HTML either way is `App.Datastar.Protocol.parseNavResponse`
+  — a pure PureScript module compiled to a small browser bundle and inlined
+  ahead of this script (see ADR-015's 2026-10-19 addendum), not hand-typed
+  parsing logic. It branches on Content-Type, not a body substring search:
+  the marker text is itself part of this very script's inlined source, so a
+  naive search can match that coincidental occurrence on a static export
+  page. Either way, the result replaces `#content` wholesale.
   History traversal restores that entry's `history.state.scroll` after the
   patch (rAF-throttled `replaceState` keeps Y current; restore pauses
   snapshots so the async replace cannot clobber the destination). Native-shaped

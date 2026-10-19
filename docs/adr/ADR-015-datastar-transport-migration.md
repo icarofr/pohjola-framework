@@ -216,6 +216,59 @@ for Alpine: Datastar evaluates attribute expressions via `new Function()`.
 | Introduce a Datastar `Expr`-equivalent abstract type now | No current call site needs it (no user-influenced data reaches any constructor) — speculative hardening ADR-014's standing pattern defers until a concrete need exists |
 | Replicate `?_frag=1`'s header-free fragment request for Datastar | Datastar's own protocol has no such convention; inventing one adds behavior the library doesn't have for a capability nothing in this codebase currently exercises |
 
+## Addendum (2026-10-19): `dsShellRouterScript`'s parsing logic is compiled, not hand-typed
+
+This ADR accepted `dsShellRouterScript` as owned custom JS (see Consequences,
+above) without specifying how that JS should be authored. It was hand-typed —
+a PureScript `String` literal with zero compiler checking of its own content.
+That gap caused two real bugs in the same development session: a naive
+`indexOf` search for the SSE marker (`"data: elements "`) matching that exact
+literal sitting in the script's own inlined source on a static-export page,
+and — after fixing that by branching on Content-Type instead — no compiler
+link between the marker literal as constructed server-side
+(`App.Server.datastarPatchElementsEvent`) and the same literal as hand-typed
+client-side, which could silently drift apart.
+
+Both are now the same problem, solved once: `App.Datastar.Protocol` is a
+pure PureScript module (no FFI) exporting `frameSsePatch` (used server-side)
+and `parseNavResponse` (compiled to a small browser bundle via
+`scripts/embed-client-protocol.js`, mirroring how `embed-css.js` already
+embeds compiled Tailwind output into `App.Layout.Styles`). One source,
+compiled twice — a changed framing format is now a compile error on both
+sides instead of a runtime mismatch only a browser round-trip would catch.
+
+This does **not** reopen ADR-000's no-custom-browser-JS decision: the
+compiled bundle is inlined into the same already-allowlisted `DsShellRouter`
+`<script>` (nonce-protected, no `<script src>`, no CSP change), and
+`App.Datastar.Protocol` has zero `foreign import` — no fifth `ffiAllowlist`
+module, no ADR-003 extension needed. The DOM/fetch/history orchestration
+around it (`restore()`'s scroll physics, `#content` replacement, image
+eager-loading) stays hand-typed JS, same as before; only the marker/
+Content-Type decision logic that actually caused both bugs moved into the
+compiler's view.
+
+**Measured cost, not estimated:** the compiled bundle (minified) is 2,369
+bytes raw / 1,006 bytes gzip, added once, inline, to every page (not the
+`datastar.js` asset itself, which is unaffected and still 12,374 B gzip). A
+first attempt using `Data.String`/`Data.Array`'s unicode-safe, codepoint-aware
+string and array machinery produced an 8,580-byte / 2,843-byte-gzip bundle —
+a real regression against this ADR's own bundle-size metric. Rewriting the
+same logic against `Data.String.CodeUnits` (UTF-16 code-unit based, matching
+JS's native string operations — appropriate here since the content being
+matched is server-controlled ASCII, not user text needing codepoint safety)
+and avoiding `Data.Array`/`Data.Maybe` combinators entirely cut this to the
+measured figure above, verified by compiling both versions and gzip-measuring
+the actual output rather than assuming either number.
+
+Verified with real browser automation (raw `playwright-core`, Chromium), not
+just compilation — the same regression sequence the original Content-Type
+fix used: 2 forward clicks + 2 backs + 1 forward, against both a real static
+export (served by Python's `http.server`, a genuinely dumb host with no
+Cache-Control/ETag) and the live server. Zero full reloads in either case
+(`load` event count stayed at 1), `window`-level state survived every step,
+content was correct after each transition, and zero `securitypolicyviolation`
+events fired across the same sequence on the live server.
+
 ## Related
 
 - `.scratch/datastar-streaming-transport/spec.md`, `findings.md`,
