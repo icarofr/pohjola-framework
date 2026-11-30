@@ -9,7 +9,6 @@ module App.Ui.Templates.Types
   , ServiceFeature
   , FeatureTriple
   , ValueSextuple
-  , ImageTriple
   , HubCardTriple
   , EditorialSlots
   , MissionSlots
@@ -36,13 +35,11 @@ module App.Ui.Templates.Types
   , valuesSlots
   , valueSextuple
   , emptyValue
-  , imageTriple
   , feedSlots
   , scheduleSlots
   , featureItems
   , valueItems
   , hubCards
-  , imageUrls
   ) where
 
 import Prelude
@@ -139,12 +136,6 @@ type ValueSextuple =
   , four :: ValueItem
   , five :: ValueItem
   , six :: ValueItem
-  }
-
-type ImageTriple =
-  { one :: String
-  , two :: String
-  , three :: String
   }
 
 type EditorialSlots =
@@ -301,10 +292,6 @@ valuesSlots heading intro items =
 emptyValue :: ValueItem
 emptyValue = { title: "", description: "" }
 
-imageTriple :: String -> String -> String -> ImageTriple
-imageTriple one two three =
-  { one, two, three }
-
 editorialSlots
   :: String
   -> Maybe String
@@ -341,8 +328,4 @@ valueItems sextuple =
 
 hubCards :: HubCardTriple -> Array HubCard
 hubCards triple =
-  [ triple.one, triple.two, triple.three ]
-
-imageUrls :: ImageTriple -> Array String
-imageUrls triple =
   [ triple.one, triple.two, triple.three ]

@@ -21,7 +21,7 @@ A named field in a `PageTemplate` variant's record (e.g. `LandingHeroSlots.headl
 _Avoid_: Prop, field (when talking about a template's public surface)
 
 **Fixed-arity slot**:
-A slot whose cardinality is a named record (`ValueSextuple`, `FeatureTriple`, `ImageTriple`, `HubCardTriple`) rather than an `Array`, so a wrong item count is a compile error instead of a silent runtime fallback. Adding a seventh item is a type change — a new field — not an array append.
+A slot whose cardinality is a named record (`ValueSextuple`, `FeatureTriple`, `HubCardTriple`) rather than an `Array`, so a wrong item count is a compile error instead of a silent runtime fallback. Adding a seventh item is a type change — a new field — not an array append.
 _Avoid_: List slot, array slot
 
 **PageTemplate**:
