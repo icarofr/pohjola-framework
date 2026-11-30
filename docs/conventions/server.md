@@ -105,6 +105,21 @@ there is no stream variant to reach for and no fragment to ask a handler for.
 A route that needs to be fast is fast because the document is small, and
 `Cache-Control` plus prefetch (ADR-021) do the rest.
 
+The one `ReadableStream` left in the tree is the dev-only live-reload channel
+(`GET /dev/live-reload`, in `App.ServerBun.js`), which is a held connection by
+nature rather than a progressive body. It is the reason `idleTimeout` and the
+stream teardown in that file still exist; a page body never takes that path,
+which is why the guarantee is about the dev channel and the handler bridge
+rather than about "streamed responses".
+
+A rendered **document** carries no validator: `Cache-Control` plus prefetch
+already covers the reuse a visitor actually makes, and a strong `ETag` would
+mean hashing bytes the server is about to stop holding. Static files are the
+other case — `Bun.file` in `App.ServerBun.js` emits a weak `ETag` and
+`Last-Modified` beside the year-long `immutable` policy, which is where a
+`304` is worth having. `App.Server.notModified` exists for that path and is
+tested for its security headers; no rendered page reaches it.
+
 Navigation is a document request, so the request-side story is short:
 
 - `GET` for a route renders through `App.Page.pageRenderer` and answers
