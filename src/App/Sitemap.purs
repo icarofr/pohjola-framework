@@ -8,9 +8,10 @@ module App.Sitemap where
 import Prelude
 
 import App.Bun (stringifyXML)
-import Data.I18n (Lang, defaultLang, langTag)
+import Data.Array (concatMap, filter)
+import Data.I18n (Lang, defaultLang, htmlLang)
 import Data.Maybe (Maybe(..))
-import Data.Route (Route, allLangs, allRoutes, routeUrl)
+import Data.Route (Route, allLangs, allRoutes, isInSitemap, routeUrl)
 import Data.Tuple (Tuple(..))
 import Foreign (Foreign, unsafeToForeign)
 import Foreign.Object as Object
@@ -55,11 +56,16 @@ urlsetNode baseUrl =
       ]
   , children: map (node <<< urlNode baseUrl) allRouteLangs
   }
-  where
-  allRouteLangs = do
-    lang <- allLangs
-    route <- allRoutes
-    pure { lang, route }
+
+-- | One sitemap entry per language and indexable route. The indexability
+-- | decision is `routeMeta`'s (`inSitemap`), not a literal here: a route that
+-- | says it does not belong in the sitemap must not appear in it, and a
+-- | second hand-written list is exactly how the two disagree.
+allRouteLangs :: Array { lang :: Lang, route :: Route }
+allRouteLangs =
+  concatMap
+    (\route -> map (\lang -> { lang, route }) allLangs)
+    (filter isInSitemap allRoutes)
 
 -- | Build a single <url> node.
 urlNode :: String -> { lang :: Lang, route :: Route } -> XMLNode
@@ -77,7 +83,7 @@ xhtmlLink baseUrl route l =
   { name: "xhtml:link"
   , attributes: Object.fromFoldable
       [ Tuple "rel" "alternate"
-      , Tuple "hreflang" (langTag l)
+      , Tuple "hreflang" (htmlLang l)
       , Tuple "href" (baseUrl <> routeUrl l route)
       ]
   , children: []
