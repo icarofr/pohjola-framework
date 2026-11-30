@@ -22,6 +22,7 @@ module Test.Policy.Scan
   , findConcatenatedEl
   , findForbiddenInFiles
   , findForeignImportsOutsideAllowlist
+  , findAllowlistedModulesMissingForeignImport
   , findHardcodedTextInFiles
   , findRetiredTransportInSrc
   , findRawInSrc
@@ -112,6 +113,22 @@ containsRetiredTransport str =
 containsForeignImport :: String -> Boolean
 containsForeignImport str =
   containsSubstring "foreign import" str
+
+-- | The allowlist's other direction. `findForeignImportsOutsideAllowlist`
+-- | catches a module that imports JS without permission; this catches a
+-- | *permission* with no import behind it. That is how a deleted module leaves
+-- | its entry behind: the gate still lists `App.Ui.Sdk` as an FFI boundary
+-- | long after the module and its only caller are gone (ADR-023), and every
+-- | later reader counts a seam that does not exist. A listed module must exist
+-- | *and* still declare a foreign import.
+findAllowlistedModulesMissingForeignImport :: Array String -> Aff (Array String)
+findAllowlistedModulesMissingForeignImport allowlist = do
+  results <- for allowlist \file -> do
+    content <- readTextFile file
+    pure case content of
+      Left _ -> Just (file <> " (missing)")
+      Right c -> if containsForeignImport c then Nothing else Just (file <> " (no foreign import)")
+  pure (mapMaybe identity results)
 
 findRawInSrc :: String -> Aff (Array String)
 findRawInSrc root = do

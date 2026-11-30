@@ -1,7 +1,19 @@
 # ADR-019: ui-sdk behavior behind a PureScript seam
 
-**Status:** Accepted
-**Date:** 2026-11-30
+**Status:** Withdrawn by ADR-023 — the seam and its only caller are deleted.
+**Date:** 2026-11-30 (accepted) / 2026-12-01 (withdrawn)
+
+> ADR-023 retired `App.Ui.Sdk`, `App.Browser.PlateStage` and
+> `App.Browser.PlateInvoker`: this framework renders no carousel and no photo
+> lightbox, so the seam had no caller and its CSS was emitted on every page
+> instead. The measurements below are why the seam was written and they stay
+> useful — an application that *does* render a gallery still has to weigh the
+> same numbers — but no code in this tree implements them.
+>
+> What survives in code, because it was never ui-sdk's: the native `<dialog>`
+> + Invoker Command path (`App.Layout.Attrs.openDialogButton`), the
+> `display`-preserved closed layer, and `App.Layout.Shell`'s Escape guard that
+> leaves the dialog's own cancel path alone.
 
 ## Context
 
@@ -16,16 +28,15 @@ The friction showed up in exactly the places the gate could not see:
   hamburger can animate, attaches a document-level `keydown` listener to close
   it on Escape, and removes it on teardown. Three listeners for one drawer, none
   testable without a browser.
-- `App.Browser.PlateStage` computed slide offsets from `scrollWidth`,
-  `clientWidth` and `scrollLeft`, clamped an index, and re-derived focus on every
-  resize. That is where its bugs were, and every one was invisible to
-  `make gate`.
+- The photo stage computed slide offsets from `scrollWidth`, `clientWidth` and
+  `scrollLeft`, clamped an index, and re-derived focus on every resize. That is
+  where its bugs were, and every one was invisible to `make gate`.
 
 Each is a small module with a large, hand-copied implementation repeating at
 every call site. They fail the deletion test: deleting one moves the complexity
 to the caller rather than concentrating it.
 
-## Decision
+## Decision (as accepted)
 
 Adopt `@ui-sdk/solid` and `@ui-sdk/core` for interactive behavior, behind one
 PureScript module: `App.Ui.Sdk`.
@@ -44,7 +55,7 @@ renderBehavior :: Behavior -> Array JSX -> JSX
 name a layer that has no adapter, so there is no `Nothing` branch to handle and
 no runtime "unknown layer" path to test. `layerName :: Layer -> String` converts
 one to the adapter's key; it is a `show` and not a `layer.constructor.name` read,
-because minification renames constructors (see the consequences).
+because minification renames constructors.
 
 Adding a behavior adds an arm to `Layer` and an adapter in `src/App/Ui/Sdk.js`; it
 does not change the interface.
@@ -55,8 +66,8 @@ instead of the DOM and a signal disagreeing after hydration.
 
 ### The adapter
 
-`src/App/Ui/Sdk.js` is plumbing: props in, ui-sdk parts out, no app logic. It
-composes parts with `createComponent`, the call `purs-solid` uses internally
+`src/App/Ui/Sdk.js` was plumbing: props in, ui-sdk parts out, no app logic. It
+composed parts with `createComponent`, the call `purs-solid` uses internally
 (`Solid.Internal.View.componentElement`). Calling a part function directly loses
 the context provider and throws `"The content part must be used inside its
 primitive's root."`
@@ -66,7 +77,7 @@ primitive's root."`
 ui-sdk ships its Solid build as **raw `.jsx`** under the `solid` export condition.
 esbuild cannot compile it: Solid 2 moved the JSX runtime to `@solidjs/web`, whose
 `jsx-runtime` entry does not export `jsx` for a generic esbuild pass.
-`scripts/build-ui-sdk.js` runs `@solidjs/compiler` (the Oxc pipeline
+`scripts/build-ui-sdk.js` ran `@solidjs/compiler` (the Oxc pipeline
 `@solidjs/vite-plugin` uses) once with `generate: "universal"`, Solid 2's single
 output for a tree that renders to a string on the server and hydrates in the
 browser.
@@ -83,34 +94,40 @@ uses would be the same mistake as an open template set.
 
 ## Adopted surface, and what each one had to earn
 
-The seam exists for four layers. One is adopted on measured grounds; three are
-refuted on measured grounds. The reasons are recorded because "adopt the library
-everywhere" is the wrong default in an architecture whose HTML *is* the app.
+The seam existed for four layers. One was adopted on measured grounds; three
+were refuted on measured grounds. The reasons are recorded because "adopt the
+library everywhere" is the wrong default in an architecture whose HTML *is* the
+app.
 
-### Carousel: adopted
+### Carousel: adopted, then retired with its only caller
 
-`App.Browser.PlateStage` now renders through `Sdk.renderBehavior` and holds no
-scroll math, no index arithmetic, and no key handling. It is the only caller, and
-it is why the module has an `isAvailable` probe.
+`App.Browser.PlateStage` rendered through `Sdk.renderBehavior` and held no scroll
+math, no index arithmetic, and no key handling. It was the only caller, and it is
+why the module had an `isAvailable` probe.
 
 Two defects surfaced while migrating, both worth keeping in the record because
 they are properties of the seam rather than of one call site:
 
-- **A closed `<dialog>` measures as zero.** The lightbox's carousel lives inside
+- **A closed `<dialog>` measures as zero.** The lightbox's carousel lived inside
   the dialog, and a closed native dialog is `display: none`, so every child
-  measures `clientWidth: 0`. ui-sdk therefore measured `pageCount = 1` at
+  measured `clientWidth: 0`. ui-sdk therefore measured `pageCount = 1` at
   hydration and clamped every page change to page 1 until a `ResizeObserver`
   fired after the first open — which meant arrow keys pressed early were silently
   ignored. The fix is in the stylesheet, not the adapter: the closed layer keeps
   layout (`display: block`, `visibility: hidden`), so behaviours that measure on
   mount see the real size.
 - **A page prop freezes the primitive.** Passing `page` as a number makes the
-  carousel controlled, and it then refuses to advance on its own. The seam models
-  the page as `Maybe Int`, defaults to `Nothing`, and reports movement through
-  `onPageChange`. PureScript compiles `Nothing` to an object, so the adapter must
-  unpack it rather than rely on `?? undefined`; the same is true of `Effect Unit`
-  thunks, which need `()` to run. Both are recorded in the adapter's comments
-  because both are silent failures otherwise.
+  carousel controlled, and it then refuses to advance on its own. The seam
+  modelled the page as `Maybe Int`, defaulted to `Nothing`, and reported movement
+  through `onPageChange`. PureScript compiles `Nothing` to an object, so the
+  adapter must unpack it rather than rely on `?? undefined`; the same is true of
+  `Effect Unit` thunks, which need `()` to run. Both are silent failures
+  otherwise.
+
+ADR-023 removed the caller, and the seam went with it: an adapter with no call
+site is a build step, a dependency, and a policy allowlist entry that buy
+nothing. Anything adopting a carousel again reinstates the seam in an
+application, where the markup that needs it exists.
 
 ### Drawer, Menu, Dialog: not adopted (they cannot even be imported server-side)
 
@@ -145,18 +162,17 @@ module is not a trade between behaviour and progressive enhancement — it canno
 be in the document at all.
 
 That matters more here than it would in a client-rendered app, because the whole
-architecture is "the HTML is the app" (ADR-017): the drawer's links, the menu's
-links, and the lightbox's photos are in the first byte, and hydration only refines
-them. Swapping in a portal would move all of it behind a mount.
+architecture is "the HTML is the app" (ADR-017): the drawer's links and the
+menu's links are in the first byte, and hydration only refines them. Swapping in
+a portal would move all of it behind a mount.
 
-What survives from the original friction, and why each piece is right:
+What the friction did produce, and why each piece still stands:
 
 - The hamburger keeps DaisyUI's checkbox. The trigger is a `<label for>`,
   `:checked` reveals the panel, and the links are plain anchors in the server
   HTML. It opens, closes, and navigates with no script at all.
 
-What the drawer *did* get was the a11y work the friction had exposed, all of it in
-`App.Layout.Shell`:
+All of the drawer's a11y work lives in `App.Layout.Shell`:
 
 - The `<label for>` trigger was not focusable and had no keyboard activation, so
   the drawer could not be opened by keyboard. It is now `tabIndex 0`,
@@ -207,14 +223,16 @@ rather than skipping it with `force`.
      not only the signal, when deciding whether the key is its to consume.
 
   And the guard matters in the other direction: an unguarded document-level
-  `preventDefault` on Escape silently breaks the native `<dialog>`, whose own
-  cancel path is what closes the lightbox. The handler acts only while one of its
-  own surfaces is open.
+  `preventDefault` on Escape silently breaks a native `<dialog>`, whose own
+  cancel path is what closes it. The handler acts only while one of its own
+  surfaces is open.
 
-- The lightbox keeps the native `<dialog>` opened by Invoker Commands
+- A dialog stays a native `<dialog>` opened by Invoker Commands
   (`command="show-modal"`), which is why it opens from markup alone. Measured in
   Chrome: it traps Tab itself, sets `:modal`, and returns focus to the invoking
-  tile on Escape — the behaviour a portal would be adopted to provide.
+  element on Escape — the behaviour a portal would be adopted to provide.
+  `App.Layout.Attrs.openDialogButton` is the typed emitter for that, and it is
+  the reason a dialog needs no JavaScript at all.
 
 ### The rule this leaves
 
@@ -225,29 +243,13 @@ applied" is satisfied by applying it where it replaces hand-written behaviour, a
 by writing down, with measurements, where it would remove behaviour the platform
 already provides.
 
+A framework does not get to keep such an adapter on the shelf. It carries a
+dependency, a compiler pass, and an FFI allowlist entry, and it renders nothing.
+The seam belongs in the application that has the markup for it.
+
 ## Consequences
 
+- ADR-023 deleted `App.Ui.Sdk`, `App.Browser.PlateStage`,
+  `App.Browser.PlateInvoker`, `scripts/build-ui-sdk.js`, the `@ui-sdk/*` and
+  `@solidjs/compiler` dependencies, and both allowlist entries.
 - The gate stays meaningful: no new browser JavaScript is written by hand.
-  ui-sdk is compiled from a pinned dependency into a generated tree, and the only
-  hand-written file touching it is the adapter.
-- `App.Ui.Sdk` is the test surface. Behavior tests cross one seam instead of
-  reaching into `Shell`'s listeners.
-- DaisyUI keeps styling; ui-sdk supplies semantics. The two agree on `data-*`
-  attributes, so a migrated component renders the same markup shape.
-- The generated tree must be rebuilt when `@ui-sdk/*` changes. `make client` and
-  `make bundle` both run it, so a stale tree cannot ship silently.
-- **`layerName` is `show`, not a constructor read.** The adapter used to read
-  `layer.constructor.name`. That is correct in development and silently wrong in
-  the bundle: minification renames the constructor, `Carousel` arrived as `n`, the
-  adapter threw `no adapter for n`, hydration aborted, and the page rendered its
-  server markup as a still image — slides present, no pager, no scroll. One
-  `show` instance fixes the whole class.
-
-## Alternatives considered
-
-- **Hand-rolled behavior FFI per component.** Rejected: that is the status quo the
-  gate cannot test, and it repeats per call site.
-- **A generic esbuild JSX loader.** Rejected: it does not produce Solid 2's server
-  output, so hydration keys would never match.
-- **Adopting every ui-sdk component.** Rejected: unused behavior is shipped weight
-  and an open surface to keep tested. The seam opens on demand.

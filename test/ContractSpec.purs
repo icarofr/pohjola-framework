@@ -14,7 +14,7 @@ import Data.Content as Content
 import App.Bun (exists, readTextFile)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
-import App.Layout.Head (componentCss, escapeJson, structuredData)
+import App.Layout.Head (escapeJson, structuredData)
 import App.Layout.Shell (dropdownItemClass, dropdownPanelClass)
 import App.Layout.Page (renderDocumentWith, renderErrorPage)
 import App.Layout.Styles (stylesCss)
@@ -237,12 +237,13 @@ spec = do
           html `StrAssert.shouldNotContain` "Alpine"
 
   describe "FFI allowlist has one meaning" do
+    -- The list is the whole FFI surface: an exact assertion, not a subset, so a
+    -- module that begins importing JavaScript fails here before it can ship.
+    -- ADR-023 removed the ui-sdk seam's entry together with its only caller.
     it "Policy.Contract lists every FFI module, exactly" do
       Policy.ffiAllowlist `shouldEqual`
-        [ "src/App/Ui/Sdk.purs"
-        , "src/App/Layout/Shell.purs"
+        [ "src/App/Layout/Shell.purs"
         , "src/App/Layout/Attrs.purs"
-        , "src/App/Browser/PlateInvoker.purs"
         , "src/App/ServerBun.purs"
         , "src/App/FetchBun.purs"
         , "src/App/Bun.purs"
@@ -340,22 +341,21 @@ spec = do
     it "robots.txt is no-store so a Disallow latch cannot stick in a CDN HIT" do
       cacheControl (okTextRobots "text/plain" "User-agent: *") `shouldEqual` Just "no-store"
 
-  describe "component CSS ships on both stylesheet paths" do
-    -- `.plate-stage*` skinning lives beside the stage component and
-    -- `.atelier-lightbox*` beside the shell. Neither is in `css/input.css`, so
-    -- the linked sheet cannot carry them: dev (`POHJOLA_DEV=1`) and the static
-    -- export (`linkedCss: true`) both render that markup and, without this
-    -- assertion, would ship it unstyled.
-    it "inlines the component rules when the sheet is inlined" do
+  describe "one stylesheet on both paths (ADR-018)" do
+    -- Every rule that paints a page is compiled into `css/styles.css` from
+    -- `css/input.css`. There is no component-owned second sheet, so a linked
+    -- document carries no `<style>` and an inlined one carries exactly the
+    -- compiled block: the two paths cannot diverge.
+    it "inlines nothing beside the compiled sheet when the sheet is inlined" do
       html <- renderStaticPage Home En
-      html `StrAssert.shouldContain` ".plate-stage__viewport"
-      html `StrAssert.shouldContain` ".atelier-lightbox__sheet"
+      html `StrAssert.shouldContain` "<style>"
+      html `StrAssert.shouldNotContain` "plate-stage"
+      html `StrAssert.shouldNotContain` "atelier-lightbox"
 
-    it "still ships the component rules when the sheet is linked" do
+    it "still ships only the link when the sheet is linked" do
       html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: false } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
       html `StrAssert.shouldContain` "rel=\"stylesheet\""
-      html `StrAssert.shouldContain` ".plate-stage__viewport"
-      html `StrAssert.shouldContain` ".atelier-lightbox__sheet"
+      html `StrAssert.shouldNotContain` "<style>"
 
   describe "nav link chrome classes" do
     it "desktop dropdown items use the same ghost-button recipe" do
@@ -463,12 +463,3 @@ spec = do
     it "carries the component recipes the templates emit" do
       stylesCss `StrAssert.shouldContain` ".drawer"
       stylesCss `StrAssert.shouldContain` ".btn"
-
-    -- `.plate-stage*` and `.atelier-lightbox*` are component-owned CSS, emitted
-    -- by `App.Layout.Head.componentCss` rather than compiled out of
-    -- `css/input.css`. This framework checkout ships no photography, so the
-    -- lightbox component is not on any page here, but the seam still has to
-    -- carry its rules for an app that adopts it.
-    it "emits component CSS beside the compiled sheet" do
-      componentCss `StrAssert.shouldContain` ".plate-stage__viewport"
-      componentCss `StrAssert.shouldContain` ".atelier-lightbox__sheet"

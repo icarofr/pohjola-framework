@@ -64,6 +64,12 @@ Honesty about what the checks actually catch:
   `App.Bun` module does **not** need a new `ffiAllowlist` entry (the module is
   already listed). It still needs a decode-at-boundary story and an ADR. A *new*
   runtime boundary module would need a new allowlist path and ADR.
+- **FFI entries are added with a caller, removed with one** — the list is
+  `App.Layout.Shell` (the one-task scheduler), `App.Layout.Attrs` (the
+  `<details>` reader and untyped attribute shapes), and the four Bun adapters.
+  ADR-023 removed the ui-sdk seam and the plate-invoker delegation because their
+  only callers were deleted; an entry without a caller is a claim the tree does
+  not support.
 
 ## FFI marshalling: a named exemption to clause 3
 

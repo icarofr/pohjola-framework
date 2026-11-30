@@ -17,7 +17,6 @@ module App.Layout.Head
   , seoHead
   , structuredData
   , stylesheetSolid
-  , componentCss
   , titleSolid
   , inlineScript
   , inlineScriptOfType
@@ -30,7 +29,6 @@ module App.Layout.Head
 
 import Prelude
 
-import App.Browser.PlateStage (plateStageCss)
 import App.Layout.Attrs as Attrs
 import App.Theme (themeInitScript)
 import Data.Content (siteInfo)
@@ -112,47 +110,21 @@ seoHead seo =
 -- | In production the one compiled sheet is inlined. Dev links the file so
 -- | live-reload can replace it.
 -- |
--- | Component-owned CSS (`plateStageCss`, `lightboxCss`) is NOT in
--- | `css/input.css` — it lives beside the components that depend on it — so
--- | the linked sheet cannot carry it. Whenever the sheet is linked, the same
--- | rules ship in an inline `<style>` after the link, or dev and the static
--- | export would render the stage markup with no stage layout.
+-- | There is no second sheet and no component-owned rules: every rule that
+-- | paints a page is compiled into `css/styles.css` from `css/input.css`, so
+-- | the linked and inlined paths carry the same CSS and cannot diverge
+-- | (ADR-018).
 stylesheetSolid :: { linked :: Boolean, css :: String } -> JSX
 stylesheetSolid options =
   if options.linked then
     fragment
       [ H.link { rel: "stylesheet", href: "/css/styles.css" }
-      , H.style {} [ text componentCss ]
       ]
   else
-    H.style {} [ text (options.css <> componentCss) ]
-
--- | CSS owned by a component module rather than by `css/input.css`. Emitted on
--- | every page, linked or inlined, so the two paths cannot diverge.
-componentCss :: String
-componentCss = plateStageCss <> lightboxCss
+    H.style {} [ text options.css ]
 
 titleSolid :: String -> JSX
 titleSolid = \pageTitle -> H.title {} [ text pageTitle ]
-
--- | The lightbox frame the plate stage sits in. Kept beside the stage's own
--- | rules rather than in `css/input.css` because both describe one component:
--- | the dialog is the stage's frame, and a change to either alone is a layout
--- | bug.
-lightboxCss :: String
-lightboxCss =
-  """
-.atelier-lightbox { width: 100vw; max-width: none; margin: 0; padding: 0; overflow: hidden; border: 0; background: transparent; color: inherit; }
-.atelier-lightbox[open] { display: block; position: fixed; inset: 0; height: 100dvh; max-height: none; }
-.atelier-lightbox::backdrop { background: color-mix(in srgb, var(--color-base-content) 72%, transparent); }
-.atelier-lightbox__sheet { position: relative; width: 100%; height: 100%; max-height: none; overflow: hidden; display: flex; flex-direction: column; background: var(--color-base-100); color: var(--color-base-content); }
-.atelier-lightbox__close-form { position: absolute; top: 0.75rem; right: 0.75rem; z-index: 3; margin: 0; }
-.atelier-lightbox__close { border: 1px solid var(--color-base-300); background-color: var(--color-base-100); }
-.atelier-lightbox .plate-stage { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.atelier-lightbox .plate-stage__viewport { flex: 1; min-height: 0; aspect-ratio: auto; }
-.atelier-lightbox .plate-stage__image { object-fit: contain; }
-.atelier-lightbox .plate-stage__controls { padding: 0.75rem 1rem; }
-"""
 
 -- | A nonced inline `<script>`.
 -- |

@@ -61,10 +61,13 @@ no patch path that swaps CSS at runtime anymore.
 - A page change is a template edit plus `make css`. The server sends HTML that
   is already styled; there is no state in which a document is correctly
   structured and wrongly painted.
-- Component-owned CSS is still separate: `.plate-stage*` and `.atelier-lightbox*`
-  are emitted by the component that owns them
-  (`App.Layout.Head.componentCss`) and appended beside the document sheet, so a
-  component can ship its own styles without editing `css/input.css`.
+- There is no second, component-owned sheet. ADR-023 deleted
+  `App.Layout.Head.componentCss`, the inline `<style>` that shipped beside the
+  link, and the `.plate-stage*` / `.atelier-lightbox*` rules it carried: those
+  rules painted markup no route renders, and they were ~8 KB of a document that
+  already inlines ~81 KB of CSS. A component that ships its own styles is now a
+  `css/input.css` edit like any other, so the linked and inlined paths are the
+  same bytes and cannot diverge.
 - The sheet is one budget-checked artifact, so "did the CSS regress" is a build
   question rather than a visual one. It is not free: the inlined sheet is on
   every response, which is the trade the CSP-safe build asks for.

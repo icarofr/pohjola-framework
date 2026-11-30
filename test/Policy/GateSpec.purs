@@ -36,6 +36,27 @@ gateSpec =
       offenders <- Scan.findForeignImportsOutsideAllowlist Policy.ffiAllowlist "src"
       offenders `shouldEqual` []
 
+    -- The allowlist's other direction: an entry is a claim that a module is a
+    -- JS boundary. A module that was deleted, or stopped importing JS, must not
+    -- keep its permission — that is how `App.Ui.Sdk` stayed "the FFI seam" for
+    -- a whole release after its only caller was gone (ADR-023).
+    it "every allowlisted FFI module exists and still imports JS" do
+      offenders <- Scan.findAllowlistedModulesMissingForeignImport Policy.ffiAllowlist
+      offenders `shouldEqual` []
+
+    -- The probe: the check has to *report* a dead entry, not merely pass on a
+    -- list that happens to be healthy. A path that does not exist and a real
+    -- module with no foreign import are the two shapes an orphaned entry takes.
+    it "the dead-entry probe reports both a missing module and a JS-free one" do
+      offenders <- Scan.findAllowlistedModulesMissingForeignImport
+        [ "src/App/NoSuchModule.purs"
+        , "src/App/Ui/TextTone.purs"
+        ]
+      offenders `shouldEqual`
+        [ "src/App/NoSuchModule.purs (missing)"
+        , "src/App/Ui/TextTone.purs (no foreign import)"
+        ]
+
     it "no script elements outside allowlist" do
       offenders <- Scan.findScriptsOutsideAllowlist Policy.scriptAllowlist "src"
       offenders `shouldEqual` []

@@ -1,4 +1,4 @@
-// Build the browser bundle (ADR-017, ADR-019).
+// Build the browser bundle (ADR-017).
 //
 // The entry is `scripts/client.js`, which is one line: it imports
 // `App.Browser.Entry.main` and calls it. All the real work is PureScript, and
@@ -9,14 +9,9 @@
 // package conditions, and the browser build must take the client branch. Build
 // this AFTER `spago build`, because it consumes `output/`.
 //
-// `#ui-sdk/*` needs no plugin. esbuild resolves subpath imports through the
-// enclosing package scope, and `output/App.Ui.Sdk/package.json` — written by
-// `scripts/build-ui-sdk.js` — gives the copied adapter one. When this file
-// carried its own resolver, it silently resolved the alias to a path esbuild
-// then bundled from `src/`, which produced a client bundle built from the
-// `dom` compile while the server shipped the `ssr` one. Same markup, different
-// instructions, `<body>` emptied on hydration. The alias now has exactly one
-// definition per scope and no build-side duplicate.
+// The bundle is the whole client: `purs-solid` plus the modules the entry
+// reaches. Nothing else is compiled for the browser, so there is no second
+// instruction set to disagree with the server's tree.
 import { build } from "esbuild";
 import { mkdir } from "node:fs/promises";
 

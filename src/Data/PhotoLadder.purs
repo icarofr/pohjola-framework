@@ -3,7 +3,7 @@
 -- | The width ladder and the per-slot caps, emitted from
 -- | `scripts/lib/photo-ladder.js` so the encoder and `App.Ui.Picture`
 -- | cannot disagree about which rungs exist.
-module Data.PhotoLadder (bleedPreloadMin, cardCap, mosaicCap, thumbCap, stageCap) where
+module Data.PhotoLadder (bleedPreloadMin, cardCap, mosaicCap, thumbCap) where
 
 bleedPreloadMin :: Int
 bleedPreloadMin = 800
@@ -16,6 +16,3 @@ mosaicCap = 720
 
 thumbCap :: Int
 thumbCap = 400
-
-stageCap :: Int
-stageCap = 800

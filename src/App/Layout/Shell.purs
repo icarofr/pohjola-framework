@@ -243,10 +243,10 @@ siteShell = Component.component \props -> do
       let target = HTMLDocument.toEventTarget doc
       clickListener <- eventListener \_ -> closeDropdowns
       -- Escape is only *ours* while one of these menus is open. Swallowing the
-      -- key unconditionally broke the native `<dialog>`: the lightbox closes on
-      -- Escape through the browser's own cancel path, and a `preventDefault`
-      -- on the document from a listener that had nothing to close stopped it,
-      -- so the photo stage became impossible to dismiss.
+      -- key unconditionally broke a native `<dialog>`: it closes on Escape
+      -- through the browser's own cancel path, and a `preventDefault` on the
+      -- document from a listener that had nothing to close stopped it, so the
+      -- dialog became impossible to dismiss.
       keyListener <- eventListener \event ->
         case KeyboardEvent.fromEvent event of
           Just keyEvent

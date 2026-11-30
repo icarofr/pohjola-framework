@@ -9,7 +9,7 @@
 
 - Fill `App.Ui.Templates` slots via `renderPage lang route status (Landing|Hub|Editorial|Feed|Article|Schedule|Form …)`.
 - Put copy in `Data.I18n` for every `allLangs` (En, Fr, Pt). Put metadata in `Data.Content`.
-- Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`), returning `JSX`. Templates, primitives, and feature views all use it — there is no `el`/`attr` string-tag shim in the tree. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
+- Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`), returning `JSX`. Templates, primitives, and feature views all use it — there is no `el`/`attr` string-tag shim in the tree. Interactivity is a typed signal in `App.Layout.Shell`, or a platform mechanism (a checkbox, `<details>`, Invoker Commands) — never a hand-written `onclick` string, and never a behavior library the server cannot import.
 - Run `make gate` before claiming UI work is done; `make check` before commit.
 - After a convention change, run the matching eval with `CHECK=1` (`make eval EVAL=12-add-ui-component CHECK=1`).
 

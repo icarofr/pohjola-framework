@@ -45,7 +45,7 @@ import Solid.JSX (JSX, text)
 data PhotoPriority = Lcp | Eager | Lazy
 
 -- | Where the Photo sits in the page. Maps to a single `sizes` string so
--- | Landing / Stay / PlateStage do not invent viewport guesses. Card is one
+-- | Landing / Stay do not invent viewport guesses. Card is one
 -- | column under md. The destinations container is `px-4`, then `sm:px-6`
 -- | (2rem, then 3rem). From md it is the desktop column, 540 CSS px at
 -- | `max-w-6xl` (measured 538). The rung cap stays 720 so a phone DPR is
@@ -55,10 +55,6 @@ data PhotoSlot
   | Card
   | Mosaic
   | Thumb
-  -- | The photo stage: one slide filling a full-viewport dialog. Distinct from
-  -- | `Bleed` because a slide is capped — a dialog that is opened on demand
-  -- | should not offer the hero-only rung, which is what `Bleed` does.
-  | Stage
 
 -- | How the still fills its box, and therefore what `width`/`height` may
 -- | claim. Everything here is `object-cover`, which changes the *visible*
@@ -88,7 +84,6 @@ type Photo =
 slotSizes :: PhotoSlot -> String
 slotSizes = case _ of
   Bleed -> "100vw"
-  Stage -> "100vw"
   Card -> "(min-width: 768px) 540px, (min-width: 640px) calc(100vw - 3rem), calc(100vw - 2rem)"
   Mosaic -> "(min-width: 768px) 25vw, 50vw"
   Thumb -> "4.5rem"
@@ -98,7 +93,6 @@ slotSizes = case _ of
 slotCap :: PhotoSlot -> Maybe Int
 slotCap = case _ of
   Bleed -> Nothing
-  Stage -> Just Ladder.stageCap
   Card -> Just Ladder.cardCap
   Mosaic -> Just Ladder.mosaicCap
   Thumb -> Just Ladder.thumbCap

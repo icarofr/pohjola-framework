@@ -168,7 +168,6 @@ css-watch: daisy-includes
 .PHONY: client
 client:
 	$(SPAGO) build --pure
-	$(BUN) scripts/build-ui-sdk.js
 	$(BUN) scripts/build-client.js
 
 ## bundle: bundle PureScript server to dist-server/ (NEVER into dist/ —

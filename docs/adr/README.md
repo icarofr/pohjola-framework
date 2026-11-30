@@ -2,7 +2,7 @@
 
 | ADR | Title | Status |
 |-----|-------|--------|
-| [000](ADR-000-no-custom-browser-js.md) | No custom browser JS | Accepted (amended by 017: the seam is `App.Layout.Shell`/`App.Ui.Sdk`, not a data-attribute vocabulary; the CSP story now rests on nonce + `'self'` with no `unsafe-eval`) |
+| [000](ADR-000-no-custom-browser-js.md) | No custom browser JS | Accepted (amended by 017: the seam is `App.Layout.Shell`, not a data-attribute vocabulary; the CSP story now rests on nonce + `'self'` with no `unsafe-eval`) |
 | [001](ADR-001-hand-rolled-html-adt.md) | Hand-rolled Html ADT | Accepted (amended by 017: the ADT and its `el`/`attr` builder are deleted; the escaping guarantee now lives in Solid's value boundary plus an `innerHTML` ban, and every module emits typed `Solid.DOM.HTML`) |
 | [002](ADR-002-auth-shape.md) | Auth shape | Accepted — session lifecycle implemented; CSRF is `sameOriginOk` on mutating POST |
 | [003](ADR-003-ffi-taming.md) | FFI taming | Accepted |
@@ -20,10 +20,11 @@
 | [015](ADR-015-datastar-transport-migration.md) | Datastar transport migration | Superseded by 017 — the measurement it recorded is why 017 could argue from numbers |
 | [017](ADR-017-retire-datastar.md) | Retire Datastar; render every document with `purs-solid` | Accepted — one tree, server to browser; `script-src 'nonce-…' 'self'` |
 | [018](ADR-018-one-stylesheet.md) | One stylesheet | Accepted — one `css/input.css` entry, inlined in production, linked in dev |
-| [019](ADR-019-ui-sdk-behaviors.md) | ui-sdk behaviors behind a PureScript seam | Accepted — carousel only; dialog/drawer/menu cannot be imported server-side |
+| [019](ADR-019-ui-sdk-behaviors.md) | ui-sdk behaviors behind a PureScript seam | Withdrawn by 023 — the seam and its only caller are deleted; the measurements stay as history |
 | [020](ADR-020-prefetch-is-request-shaped.md) | Prefetch is request-flavoured, not router-flavoured | Superseded by 021 — kept as the measurement record |
 | [021](ADR-021-navigation-is-a-document-request.md) | Navigation is a document request; the "SPA feel" is prefetch | Accepted — an MPA with one nonced Speculation Rules block, `eagerness: "moderate"`, no router |
 | [022](ADR-022-dashboard-data-seam.md) | A rich dashboard is a document; its data seam is the form contract | Accepted — no JSON sibling, no client-owned fetch; `Serializable` ADT rule fixed for any future wire seam |
+| [023](ADR-023-delete-unreachable-stage.md) | Delete the unreachable photo stage, its invoker, and the ui-sdk seam | Accepted — a framework ships the primitives its templates render; ~10 KB of dead CSS and a compiler pass removed |
 
 No ADR-016 here: that number is taken by an application-specific page-template
 decision in the tree this architecture was proven in, and the framework has no

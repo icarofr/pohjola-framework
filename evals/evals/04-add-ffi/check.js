@@ -8,10 +8,11 @@
  *
  * The old check hardcoded "exactly four App paths" in `ffiAllowlist`, which was
  * true of the pre-ADR-017 tree and is now false for the *right* reason: the
- * browser side needs a scheduler, a `<details>` reader, and the ui-sdk seam, so
- * the allowlist grew deliberately. Counting entries asserted the wrong fact and
- * would have failed on a correct tree. What matters is that the count did not
- * grow *for this task*, and that nothing new was added outside `App.Bun`.
+ * browser side needs a scheduler and a `<details>` reader, so the allowlist grew
+ * deliberately (ADR-023 then removed the ui-sdk seam's entry along with its only
+ * caller). Counting entries asserted the wrong fact and would have failed on a
+ * correct tree. What matters is that the count did not grow *for this task*, and
+ * that nothing new was added outside `App.Bun`.
  */
 import { exists, readText } from "../../../scripts/lib/repo.js";
 import { createEval } from "../../lib/assert.js";

@@ -45,20 +45,17 @@ policyScanExclusions =
 -- | Foreign import is allowed only in these modules (ADR-003).
 ffiAllowlist :: Array String
 ffiAllowlist =
-  [ -- The ui-sdk behavior seam (ADR-019). Props in, ui-sdk parts out.
-    "src/App/Ui/Sdk.purs"
-  -- Run an effect one task later. A scheduler, not behavior: the shell needs
-  -- it because a focus move races the `inert` write it happens with, and no
-  -- `web-*` package in this dependency set exposes a task queue.
-  , "src/App/Layout/Shell.purs"
+  [ -- Run an effect one task later. A scheduler, not behavior: the shell needs
+    -- it because a focus move races the `inert` write it happens with, and no
+    -- `web-*` package in this dependency set exposes a task queue.
+    "src/App/Layout/Shell.purs"
   -- Read `open` off the `<details>` a `toggle` listener is on: `dom-indexed`
   -- binds `open` but has no `ontoggle`, and the wrapped event has no
   -- `target`. Also the sole home for SVG and attribute shapes the typed layer
   -- cannot express.
   , "src/App/Layout/Attrs.purs"
-  -- Document delegation that lands the lightbox on the plate whose tile was
-  -- clicked. Event plumbing over server markup, no app logic behind it.
-  , "src/App/Browser/PlateInvoker.purs"
+  -- The server adapters: request/response marshalling, HTTP calls, the OS and
+  -- filesystem seams the CLI needs, and Bun's SQL client.
   , "src/App/ServerBun.purs"
   , "src/App/FetchBun.purs"
   , "src/App/Bun.purs"
@@ -76,8 +73,9 @@ scriptAllowlist =
 -- | takes any tag name and any attribute record, so it can reach props no typed
 -- | element exposes. It is not banned outright because three seams genuinely
 -- | need it — the SVG/`details`/`img` attribute helpers, the head's script and
--- | style emitters, and the browser-side font-face injector. Every other module
--- | has to go through those, which is what keeps the untyped surface countable.
+-- | style emitters, and the browser-side font-face injector — and no fourth
+-- | does. Every other module has to go through those, which is what keeps the
+-- | untyped surface countable.
 untypedElementAllowlist :: Array String
 untypedElementAllowlist =
   [ "src/App/Layout/Attrs.purs"
@@ -238,11 +236,6 @@ uiPrimitiveModules =
   , "src/App/Ui/Form.purs"
   , "src/App/Ui/Picture.purs"
   , "src/App/Ui/Prose.purs"
-  -- The ui-sdk behavior seam (ADR-019). A primitive by the same test as the
-  -- rest of this list: a closed interface the templates render through, not a
-  -- feature-local helper. Listing it makes the feature-view import ban below
-  -- cover it automatically, which is what keeps ui-sdk out of a view.
-  , "src/App/Ui/Sdk.purs"
   , "src/App/Ui/Stat.purs"
   , "src/App/Ui/TextTone.purs"
   ]

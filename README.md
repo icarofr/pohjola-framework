@@ -97,7 +97,7 @@ Feature logic lives in isolated domain modules. Asynchronous effects compose cle
 ### Buffered SSR on Bun
 - **Native Bun Server Runtime:** Every response is one complete document rendered by `purs-solid` and served by `Bun.serve`; there is no streaming or fragment path to opt into.
 - **Instant Hot Reload:** Fast file watcher and dev server restarts with `make dev`.
-- **Zero-JS Resilience:** If JavaScript fails or is disabled, routes and forms use ordinary accessible HTML documents. The drawer opens from CSS alone, the lightbox from native Invoker Commands, and the prefetch block is simply inert.
+- **Zero-JS Resilience:** If JavaScript fails or is disabled, routes and forms use ordinary accessible HTML documents. The drawer opens from CSS alone, a dialog from native Invoker Commands, and the prefetch block is simply inert.
 
 ### Built for AI Agents: Zero-Drift by Construction
 In loosely typed stacks, AI coding assistants frequently hallucinate missing properties, drop edge cases, forget localized translation keys, or produce inconsistent "utility soup" layouts.
@@ -146,7 +146,7 @@ Pohjola's guarantees are not documentation conventions. They are mechanically ve
 - [x] **No unsafe code paths**: general-purpose unescaped-HTML constructors (`innerHTML`), force-unwrapping, and unsafe casts are forbidden in `src/` (`make gate` via `Policy.Contract`).
 - [x] **Errors as Values**: Async data boundaries strictly return `Aff (Either AppError a)`.
 - [x] **Contained Runtime Exceptions**: Socket errors and JS failures are caught at one boundary and answered with a 500 — never a process crash (`make test`).
-- [x] **Scrutinized FFI Floor**: Foreign JavaScript imports are restricted to the allowlisted modules in `Policy.Contract` (the ui-sdk seam, the shell's task queue, the disclosure reader, the plate invoker's delegation, and the Bun/SQL adapters).
+- [x] **Scrutinized FFI Floor**: Foreign JavaScript imports are restricted to the allowlisted modules in `Policy.Contract` (the shell's task queue, the disclosure reader, and the Bun/SQL adapters).
 - [x] **Pinned Security Policy (CSP)**: `script-src 'nonce-<random>' 'self'`, verified byte-exact in `test/ContractSpec.purs`.
 - [x] **One renderer**: the server and the browser share `App.Page.renderRoute`; hydration agreement is an e2e assertion, not a hope.
 - [x] **UI Archetype Policy**: `make gate` requires `Templates.Render` in every View; `class_` and `class:` are banned there too (`Policy.Contract` + `Test.Gate`).

@@ -71,7 +71,7 @@ gate runs at every step:
 
 | Step | Change | Deletes |
 |---|---|---|
-| 1 | `App.Browser.PlateStage` + `App.Ui.Sdk` as the first real component | the hand-rolled scroll math, index arithmetic, and key handling |
+| 1 | the first real component (a photo stage, since retired by ADR-023) | the hand-rolled scroll math, index arithmetic, and key handling |
 | 2 | `App.Layout.Document` renders the shell in `purs-solid` | `App.Html`'s role in `Page`/`Head` |
 | 2b | templates, primitives and feature views emit typed `JSX` directly | `App.Html` itself |
 | 3 | `Solid.Web.hydrate` in `App.Browser.Entry` replaces the shell router | `dsShellRouterScript`, history glue, plate re-mounting |
@@ -104,8 +104,9 @@ console: `hydration-ok`, which `e2e/navigation.spec.js` asserts on every
 navigation.
 
 **The bundle, measured rather than estimated.** `make client` emits
-`static/assets/js/client.js` at **212,330 B raw / 67,378 B gzip / 59,823 B
-brotli**. The retired `datastar.js` was 30,732 B raw / 12,156 B gzip / 11,020 B
+`static/assets/js/client.js` at **227,099 B raw / 70,160 B gzip / 62,281 B
+brotli** (re-measured after ADR-023 deleted the behavior seam; the earlier port
+measured 212,330 B / 67,378 B / 59,823 B). The retired `datastar.js` was 30,732 B raw / 12,156 B gzip / 11,020 B
 brotli. That is *more* bytes, and the honest trade is stated here rather than
 dressed up:
 
@@ -116,22 +117,24 @@ dressed up:
   i18n dictionary. Pruning that — a per-route client graph, or a dictionary slice
   — is the obvious next lever and is not done here.
 - It is **not** gzip-encoded by this app: the static handler serves the file as
-  written, so 212 kB is what a visitor's parser sees unless the host compresses
+  written, so ~227 kB is what a visitor's parser sees unless the host compresses
   at the edge.
 
-**The gate sees everything.** `make gate` is 26/26 — including the probe tests
-that pin *both* ways a `<script>` element can be constructed (`el "script"` and
+**The gate sees everything.** `make gate` is 28/28 — including the probe tests
+that pin *both* ways a `<script>` element can be constructed, and (added with
+ADR-023) the probe that reports an FFI allowlist entry whose module no longer
+exists or no longer imports JS (`el "script"` and
 `Solid.DOM.element "script"`) and the matcher that keeps the untyped surface a
 countable list of three modules, so the allowlist is a statement about the tree
 rather than about the retired builder. A probe adding `innerHTML` to
-a view fails `no banned substrings in src/`; restored, the gate is 26/26 again.
-The FFI modules are the ui-sdk seam, the shell's task queue, `Attrs`' disclosure
-reader, the plate invoker's document delegation, and the pre-existing Bun/SQL
-seams — all allowlisted in `Policy.Contract` per ADR-003 rather than added
-silently.
+a view fails `no banned substrings in src/`; restored, the gate is 28/28 again.
+The FFI modules are the shell's task queue, `Attrs`' disclosure reader, and the
+pre-existing Bun/SQL seams — all allowlisted in `Policy.Contract` per ADR-003
+rather than added silently. The ui-sdk seam and the plate invoker's delegation
+were on that list until ADR-023 deleted their only callers.
 
-**The suite covers the document the server actually sends.** 204/204 unit and
-contract tests, 26/26 gates, and 66/66 end-to-end tests pass. `ContractSpec`
+**The suite covers the document the server actually sends.** 212/212 unit and
+contract tests, 28/28 gates, and 66/66 end-to-end tests pass. `ContractSpec`
 renders through the production assembly (`App.Layout.Shell` inside
 `App.Layout.Document`), not a test-only shell.
 
@@ -185,7 +188,7 @@ bannedSubstrings += "innerHTML"
 ```
 
 Probe: adding `innerHTML: "<b>pwned</b>"` to a feature view fails `no banned
-substrings in src/`; removed, the gate is 26/26. Without that line, this ADR
+substrings in src/`; removed, the gate is 28/28. Without that line, this ADR
 would trade a hand-rolled HTML ADT for a library whose escape hatch is one
 autocomplete away — worse than what it replaces.
 
@@ -276,7 +279,7 @@ makes about `purs-solid` — the compiler does not encode that law.
 **Why it is still not worth it here**, in order of weight:
 
 1. **Surface area.** The whole reactive graph is two modules
-   (`App.Layout.Shell`, `App.Browser.PlateStage`). The cost of the class is
+   (`App.Layout.Shell` and the retired photo stage). The cost of the class is
    proportional to the number of effects; at this size, review covers it.
 2. **Wrong side of the boundary.** `purs-solid` is the only importer of
    `solid-js`; nothing in `src/` names it. Diagnostics need a *second* dependency

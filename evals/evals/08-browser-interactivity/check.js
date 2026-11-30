@@ -58,10 +58,27 @@ await t.cmd("exactly one client bundle is produced", async () => {
 
 // Progressive enhancement is the reason for the whole architecture: every page
 // is server-rendered, so a filter is an enhancement over markup that already
-// lists everything. The ui-sdk seams are what a feature is supposed to reach
-// for instead of hand-rolling behaviour (ADR-019).
+// lists everything. A feature gets there with a `Signal` in the one tree, or a
+// platform mechanism (a checkbox, `<details>`, Invoker Commands) — and the
+// architecture docs say so, including the measurements that ruled out a
+// behavior library in the framework (ADR-019) and the decision that deleted its
+// unused seam (ADR-023).
 await t.contains("docs/adr/ADR-017-retire-datastar.md", "one tree", "ADR-017 records the single-tree rule");
-await t.file("src/App/Ui/Sdk.purs", "the ui-sdk behavior seam is the way to add interaction");
+await t.contains(
+  "docs/adr/ADR-019-ui-sdk-behaviors.md",
+  "Withdrawn by ADR-023",
+  "ADR-019 records why the behavior seam is not in this tree",
+);
+await t.globAbsent(
+  "src/App/Ui/Sdk.*",
+  /[\s\S]/,
+  "no unrendered behavior seam is on the shelf (ADR-023)",
+);
+await t.globAbsent(
+  "src/**/*.{purs,js}",
+  /PlateStage|PlateInvoker|plateStage/,
+  "the unreachable stage and its delegation are deleted, not stubbed (ADR-023)",
+);
 
 await t.cmd("gate + unit suite are green", policyGreen);
 

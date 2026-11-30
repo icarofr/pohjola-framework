@@ -28,7 +28,6 @@ module App.Browser.Entry
 import Prelude
 
 import App.Browser.BodyFace as BodyFace
-import App.Browser.PlateInvoker as PlateInvoker
 import App.Form (FormStatus(..), parseFormStatus, statusText)
 import App.Page as Page
 import App.Layout.Shell (siteShell)
@@ -57,7 +56,6 @@ main = do
   -- idempotent. Runs whether or not a route matched, because it is a property
   -- of the page rather than of the hydrated tree.
   BodyFace.install
-  PlateInvoker.install
   segments <- locationSegments
   case parseRoute segments of
     Nothing -> Console.error ("client: no route for /" <> joinWith "/" segments)

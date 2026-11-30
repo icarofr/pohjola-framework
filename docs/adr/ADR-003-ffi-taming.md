@@ -36,7 +36,11 @@ All FFI follows `docs/ffi-taming-guide.md`:
    exception exists — primitives produced by `Bun.serve` itself — bounded in
    `docs/GUARANTEES.md` § "FFI marshalling". It does not extend to library
    output or any third-party data.
-4. `ffiAllowlist` entry in `Policy.Contract` (gate-enforced) + an ADR per tamed library.
+4. `ffiAllowlist` entry in `Policy.Contract` (gate-enforced) + an ADR per tamed
+   library. The entry ships with its caller: ADR-023 deleted two entries
+   (`App.Ui.Sdk`, `App.Browser.PlateInvoker`) together with the modules that
+   used them, and a listed module with no caller is a claim the tree does not
+   support.
 
 ## Consequences
 

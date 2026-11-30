@@ -94,10 +94,13 @@ All responsive images are emitted by `App.Ui.Picture.photo` with a slot:
 | Slot | Cap | Use |
 |---|---|---|
 | `Bleed` | uncapped (up to 1600) | full-bleed hero |
-| `Stage` | 800 | in-page viewers, modal carousels |
 | `Card` | 720 | cards, teasers |
 | `Mosaic` | 720 | gallery grid |
 | `Thumb` | 400 | thumbnails, strip |
+
+There is no `Stage` slot: ADR-023 deleted it with the photo stage that was its
+only caller. An application that renders a modal viewer adds the slot and its
+cap back *with* the template that needs them.
 
 Caps live in `scripts/lib/photo-ladder.js` (`widths: [400, 540, 720, 800, 1600]`),
 written to `Data.PhotoLadder` so `Picture` does not keep a second copy.

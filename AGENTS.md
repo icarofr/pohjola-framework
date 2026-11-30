@@ -4,7 +4,7 @@ PureScript 0.15.16 + Bun SSR **multi-page app** (ADR-021). `purs-solid` renders 
 
 ## Safety floor
 - dist/ public static; dist-server/ private bundle
-- No unescaped-HTML constructor: `innerHTML` is banned in `src/` (`Policy.Contract.bannedSubstrings`, ADR-017). Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). Every template, primitive, and feature view emits `JSX` this way; there is no string-tag shim left in the tree, so a view has no second vocabulary to drift into. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
+- No unescaped-HTML constructor: `innerHTML` is banned in `src/` (`Policy.Contract.bannedSubstrings`, ADR-017). Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). Every template, primitive, and feature view emits `JSX` this way; there is no string-tag shim left in the tree, so a view has no second vocabulary to drift into. Interactivity is a typed signal in `App.Layout.Shell`, or a platform mechanism (a checkbox, `<details>`, Invoker Commands) — never a hand-written `onclick` string, and never a behavior library the server cannot import (ADR-019/023).
 - FFI: `Policy.Contract.ffiAllowlist`. Extend `App.Bun` for new Bun primitives; do not add a module without ADR-003.
 - make gate = Policy.Law catalog needles + Policy.Contract scans. No class_ or class: in Features. Every View.purs imports App.Ui.Templates.Render.
 - CSP pinned in ContractSpec: `script-src 'nonce-…' 'self'`. No `unsafe-eval`, no `strict-dynamic`, no `unsafe-inline`. Do not widen it.
@@ -38,7 +38,7 @@ make eval EVAL=01-add-page CHECK=1  # assertions
 | navigation / prefetch / hydration | docs/specs/2026-11-30-navigation-and-dashboard-seam.md |
 | chrome / shell | docs/conventions/chrome-checklist.md |
 | colors / visual polish | DESIGN.md (tokens, elevation levels) + docs/conventions/design-system.md (scorecard) |
-| behavior (carousel, drawer, menus) | docs/adr/ADR-019-ui-sdk-behaviors.md |
+| behavior (drawer, menus, native dialog) | docs/adr/ADR-019-ui-sdk-behaviors.md |
 | FFI | docs/ffi-taming-guide.md |
 | forms | docs/conventions/forms.md |
 | tests | docs/conventions/testing-recipes.md |

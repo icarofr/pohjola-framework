@@ -64,7 +64,7 @@ Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chr
 | `App.Ui.Form` | `textField`, … | `fieldset` + `input` / `textarea` (**Templates only**) |
 | `App.Ui.Container` | `container` | `container` + width utilities |
 | `App.Ui.TextTone` | `toneClass` | `text-base-content` opacities |
-| `App.Ui.Picture` | `picture` | `<picture>` + responsive `srcset` ladder (see ADR-019's image pipeline notes) |
+| `App.Ui.Picture` | `picture` | `<picture>` + responsive `srcset` ladder; slots and caps live in `Picture` and `Data.PhotoLadder`, never at a call site (see `docs/specs/2026-11-30-navigation-and-dashboard-seam.md` §6) |
 | Templates | `renderPage`, `PageTemplate`, slots | page sections: `Landing`, `Hub`, `Editorial`, `Feed`, `Article`, `Schedule`, `Form`, `Notice` |
 
 ---

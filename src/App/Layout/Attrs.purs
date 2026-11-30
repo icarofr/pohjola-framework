@@ -119,12 +119,17 @@ imgWithLoading props = case props.box, props.fetchPriority of
 
 -- | A `<button>` that opens a dialog through Invoker Commands
 -- | (`command` / `commandfor`), which `DOM.HTML.Indexed.HTMLbutton` does not
--- | declare. Used by the photo tiles: the dialog opens on the first click even
--- | before any JavaScript has run, which is why the lightbox is a native
--- | `<dialog>` rather than a Solid portal.
+-- | declare. The dialog opens on the first click even before any JavaScript has
+-- | run, which is why a dialog here is a native `<dialog>` rather than a Solid
+-- | portal.
 -- |
 -- | Emits no `data-*` marker: the mounter that watched for one is retired
 -- | (ADR-017), and the command itself is the whole protocol.
+-- |
+-- | This module renders nothing today, on purpose: it is the typed emitter an
+-- | application adopts when it adds a dialog, and the FFI allowlist entry the
+-- | shape needs (`command` is not in `dom-indexed`'s row) costs nothing until
+-- | then.
 openDialogButton
   :: { class :: String
      , label :: Maybe String
@@ -136,8 +141,8 @@ openDialogButton
   -> JSX
 openDialogButton props = openDialogButtonWith props []
 
--- | The same button with children — a mosaic tile is the photo itself, not a
--- | label, so the image is the button's content.
+-- | The same button with children — a thumbnail is the image itself, not a
+-- | label, so the picture is the button's content.
 openDialogButtonWith
   :: forall r
    . { class :: String
@@ -162,11 +167,11 @@ openDialogButtonWith props children = case props.label of
     element "button"
       { type: "button"
       , class: props.class
-      -- The command *value* names the plate this button opens on. It is the
-      -- same Invoker Command attribute, so the no-script path is unchanged;
-      -- the value only travels to the client effect that lands the carousel
-      -- on that page, instead of a `data-*` marker for a mounter to find
-      -- (ADR-017 retired the mounter).
+      -- The command *value* is the argument the Invoker Command has no field
+      -- for: a dialog that pages through items reads it back to land on the
+      -- one the visitor clicked. It travels as the command's value rather than
+      -- a `data-*` marker, because ADR-017 retired the mounter that watched
+      -- for one.
       , command: "show-modal"
       , commandfor: props.target
       , value: show props.plate
