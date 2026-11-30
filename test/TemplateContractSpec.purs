@@ -17,7 +17,6 @@ import App.Features.About.View as About
 import App.Features.Docs.View as Docs
 import App.Features.Guarantees.View as Guarantees
 import App.Features.Home.View as Home
-import App.Html (render)
 import App.Ui.Templates.Contract as Contract
 import Data.Content (ciConfigUrl, htmlSourceUrl, policyGateUrl)
 import App.Ui.Templates.Form as Form
@@ -28,6 +27,7 @@ import Data.Maybe (Maybe(..))
 import Data.Route (Route(..))
 import Data.String.Common (split) as String
 import Data.String.Pattern (Pattern(..))
+import SpecDocument (markup)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 import Test.Spec.Assertions.String as StrAssert
@@ -37,14 +37,16 @@ spec = do
   describe "TemplateContractSpec" do
     describe "structural markers" do
       it "home exposes landing hero, features, and cta sections" do
-        let html = render (Home.renderHome En Nothing)
+        html <- markup (Home.renderHome En)
         StrAssert.shouldContain html (Contract.slot Contract.landingHero)
         StrAssert.shouldContain html (Contract.slot Contract.landingFeatures)
         StrAssert.shouldContain html (Contract.slot Contract.landingCta)
-        StrAssert.shouldContain html (Contract.slot Contract.siteHeader)
+      -- `site-header` is document chrome (`App.Layout.Shell`), not a slot a
+      -- page template fills, so it is asserted on a full document in
+      -- `Test.ShellSpec` rather than on this fragment.
 
       it "home features expose three items and section copy" do
-        let html = render (Home.renderHome En Nothing)
+        html <- markup (Home.renderHome En)
         countMarker html Contract.landingFeatureItem `shouldEqual` Contract.homeFeatureItemCount
         StrAssert.shouldContain html (dict En).hero.eyebrow
         StrAssert.shouldContain html (dict En).services.sectionEyebrow
@@ -53,7 +55,7 @@ spec = do
         StrAssert.shouldContain html "card-border"
 
       it "about renders unified page header, mission, and six value items" do
-        let html = render (About.renderAbout En Nothing)
+        html <- markup (About.renderAbout En)
         StrAssert.shouldContain html (Contract.slot Contract.pageHeader)
         StrAssert.shouldContain html (dict En).about.subtitle
         StrAssert.shouldContain html (Contract.slot Contract.pageHeaderBreadcrumbs)
@@ -66,7 +68,7 @@ spec = do
         -- apostrophes ("doesn't" -> "doesn&#x27;t"), and the dict copy has
         -- them. A clause-final substring without one is a stable enough
         -- signal that the real lead text rendered, not just the marker.
-        let html = render (Guarantees.renderGuarantees En Nothing)
+        html <- markup (Guarantees.renderGuarantees En)
         StrAssert.shouldContain html (Contract.slot Contract.pageHeader)
         StrAssert.shouldContain html (dict En).guarantees.subtitle
         StrAssert.shouldContain html (Contract.slot Contract.hubLead)
@@ -80,7 +82,7 @@ spec = do
         StrAssert.shouldContain html ciConfigUrl
 
       it "docs renders a lead paragraph and a six-item numbered roadmap" do
-        let html = render (Docs.renderDocs En Nothing)
+        html <- markup (Docs.renderDocs En)
         StrAssert.shouldContain html (Contract.slot Contract.pageHeader)
         StrAssert.shouldContain html (dict En).docs.subtitle
         StrAssert.shouldContain html (Contract.slot Contract.noticeLead)
@@ -97,7 +99,7 @@ spec = do
             , submitLabel: "Join"
             , fields: [ FormEmail { name: "email", label: "Email", required: true } ]
             }
-          html = render (Form.renderForm En Home slots)
+        html <- markup (Form.renderForm En Home slots)
         StrAssert.shouldContain html (Contract.slot Contract.formPage)
         StrAssert.shouldContain html "name=\"website\""
         StrAssert.shouldContain html "fieldset"

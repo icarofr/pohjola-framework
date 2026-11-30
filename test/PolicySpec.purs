@@ -12,10 +12,9 @@ import Prelude
 
 import App.Features.About.View as About
 import App.Features.Home.View as Home
-import App.Html (render)
 import App.Ui.Templates.Contract as Contract
 import Data.I18n (Lang(..))
-import Data.Maybe (Maybe(..))
+import SpecDocument (markup)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions.String as StrAssert
 
@@ -24,10 +23,10 @@ spec =
   describe "PolicySpec" do
     describe "reference pages (page templates)" do
       it "home renders landing hero markers" do
-        let html = render (Home.renderHome En Nothing)
+        html <- markup (Home.renderHome En)
         html `StrAssert.shouldContain` "https://github.com/icarofr/pohjola-framework"
 
       it "about renders mission and values grid" do
-        let html = render (About.renderAbout En Nothing)
+        html <- markup (About.renderAbout En)
         html `StrAssert.shouldContain` Contract.slot Contract.editorialMission
         html `StrAssert.shouldContain` Contract.slot Contract.editorialValues

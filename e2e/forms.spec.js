@@ -57,8 +57,9 @@ test.describe("Mobile menu", () => {
 
     await page.locator('.drawer-side .menu a[href="/en/about"]').click();
     await expect(page).toHaveURL(/\/en\/about/);
-    await expect(page.locator("div#content[data-page-title]")).toContainText(
-      "About Pohjola",
+    await expect(page.locator("#content")).toHaveAttribute(
+      "data-page-title",
+      "About - Pohjola",
     );
     await expect(drawerToggle).not.toBeChecked();
     await expect(page.getByLabel("Close menu")).toBeHidden();

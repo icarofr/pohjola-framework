@@ -1,26 +1,26 @@
--- | Server entry point — MPA architecture
+-- | Server entry point — MPA with prefetch warmth (ADR-021).
 -- |
--- | Server renders all HTML via the Html ADT, Datastar provides interactivity
--- | (ADR-000, ADR-011). Routes for every language in `allLangs` (En, Fr, Pt):
--- | /en/*, /fr/*, /pt/*
-module App.Main (main, pageRenderer, detectLang, htmlOk) where
+-- | Every response is a complete document rendered by `purs-solid` (ADR-017)
+-- | and hydrated by the same tree in the browser. Navigation is ordinary
+-- | cross-document: a click is a document request, and `App.Layout.Prefetch`
+-- | warms it on hover so the request is already in flight. There is no client
+-- | router and no second render path.
+-- |
+-- | Routes for every language in `allLangs` (En, Fr, Pt): /en/*, /fr/*, /pt/*
+module App.Main (main, detectLang, htmlOk) where
 
 import Prelude
 
-import App.Datastar as Datastar
 import App.Cache (PageCache, defaultTtlMs, insertDynamic, insertStatic, lookupDynamic, lookupStatic, mkPageCache)
 import App.Config (Config, loadConfig)
 import App.Env (getEnvMaybe)
 import App.Error (AppError(..))
 import App.Form (FormStatus, parseFormStatus)
 import App.Migration (migrate, renderMigrationError)
-import App.Features.Home.Page (render) as Home
-import App.Features.Docs.Page (render) as Docs
-import App.Features.Guarantees.Page (render) as Guarantees
-import App.Features.About.Page (render) as About
-import App.Html (Html, render)
+import App.Page (pageRenderer)
+import App.Html (Html)
 import App.Layout.Head (chromeFor)
-import App.Layout.Page (renderErrorFragment, renderErrorPage, renderDocumentWith)
+import App.Layout.Page (renderDocumentWith, renderErrorPage)
 import App.Logger as Log
 import App.Server as Server
 import App.Sitemap (renderRobots, renderSitemap)
@@ -58,20 +58,18 @@ handleGet cfg cache nonce headers query path = case path of
   [ "sitemap.xml" ] -> pure $ Server.okTextPublic "application/xml; charset=utf-8" (renderSitemap cfg.baseUrl)
   _ -> case parseRoute path of
     Just { lang, route } -> handleRoute { cfg, cache, nonce, lang, route, headers, query }
-    Nothing -> routeMiss404 cfg nonce (isDatastarRequest headers) (langFromPath path)
+    Nothing -> routeMiss404 cfg nonce (langFromPath path)
 
 -- | 404 for a path that parses to no route.
 -- |
--- | Must honour the same-URL-two-shapes contract even though there is no
--- | `Route` to build from: a Datastar action to an unknown URL would
--- | otherwise be answered with a complete `<!DOCTYPE>` document, which the
--- | client would try to parse as an SSE patch event and fail on.
-routeMiss404 :: Config -> String -> Boolean -> Lang -> Aff Server.Response
-routeMiss404 cfg nonce wantsPatch lang =
-  if wantsPatch then
-    liftEffect $ Server.sseNoStoreEventResponse (Server.datastarPatchElementsEvent (renderErrorFragment lang 404))
-  else
-    pure $ Server.htmlErrorResponse (renderErrorPage (chromeFor cfg.pohjolaDev) nonce lang 404) [ varyHeader ] (Server.errorStatusCode 404)
+-- | Always a complete document: with navigation being a document request
+-- | (ADR-021), there is exactly one shape for a URL's response now. The
+-- | previous "full document or patch, depending on a request header" split is
+-- | gone with the retired transport (ADR-017).
+routeMiss404 :: Config -> String -> Lang -> Aff Server.Response
+routeMiss404 cfg nonce lang = do
+  body <- liftEffect (renderErrorPage (chromeFor cfg.pohjolaDev) nonce lang 404)
+  pure $ Server.htmlErrorResponse body [] (Server.errorStatusCode 404)
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
 -- | wins when it carries a language prefix; unknown/prefixless paths fall
@@ -79,21 +77,6 @@ routeMiss404 cfg nonce wantsPatch lang =
 -- | language instead of silently re-languaging them on a typo.
 langFromPath :: Array String -> Lang
 langFromPath path = fromMaybe defaultLang $ head path >>= parseLang
-
--- | Select the correct page renderer for a route.
--- | Static pages use `staticPage` (pure Html, no error path).
--- | Data-backed pages fetch via Aff and may return `Left AppError`.
--- |
--- | `cfg` is unused while every route is static (Home, About, Guarantees,
--- | Docs) — named `_cfg`, not `cfg`, purely so `make new-feature TYPE=data
--- | --wire`'s regex (which matches either name) still finds this line once
--- | a data-backed route needs it again.
-pageRenderer :: Config -> Route -> Lang -> Maybe FormStatus -> Aff (Either AppError Html)
-pageRenderer _cfg route lang status = case route of
-  Home -> Home.render lang status
-  About -> About.render lang status
-  Guarantees -> Guarantees.render lang status
-  Docs -> Docs.render lang status
 
 -- | Everything a page render needs about the current request, bundled.
 -- |
@@ -111,12 +94,11 @@ type RequestCtx =
   , query :: Map String String
   }
 
--- | `Vary: datastar-request` — the same URL answers a full document or a
--- | Datastar SSE patch depending on that header, so caches must key on it.
--- | `Server.sseEventResponse` sets this itself on the patch side; this is
--- | the full-document side's half of the same contract.
+-- | `Vary: Accept-Language` — the root redirect is language-negotiated, and
+-- | nothing else on a page response varies by request header: there is no
+-- | header that switches a response from one document to a different shape.
 varyHeader :: Tuple String String
-varyHeader = Tuple "Vary" Datastar.datastarRequestHeader
+varyHeader = Tuple "Vary" "Accept-Language"
 
 statusFor :: RequestCtx -> Maybe FormStatus
 statusFor ctx = Map.lookup "status" ctx.query >>= parseFormStatus
@@ -127,9 +109,10 @@ htmlOk :: Boolean -> Array (Tuple String String) -> String -> Server.Response
 htmlOk statusful hdrs body =
   if statusful then Server.okWithNoStore hdrs body else Server.okWith hdrs body
 
-fullPage :: RequestCtx -> Maybe FormStatus -> Html -> Server.Response
-fullPage ctx status html =
-  htmlOk (isJust status) [ varyHeader ] (renderDocumentWith (chromeFor ctx.cfg.pohjolaDev) ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route html)
+fullPage :: RequestCtx -> Maybe FormStatus -> Html -> Aff Server.Response
+fullPage ctx status html = do
+  body <- liftEffect (renderDocumentWith (chromeFor ctx.cfg.pohjolaDev) status ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route html)
+  pure $ htmlOk (isJust status) [ varyHeader ] body
 
 -- | Log a page-render failure. Shared by both error paths so the log shape
 -- | cannot drift between them.
@@ -143,17 +126,8 @@ logRenderFailure ctx err =
 failurePage :: RequestCtx -> AppError -> Aff Server.Response
 failurePage ctx err = do
   logRenderFailure ctx err
-  pure $ Server.htmlErrorResponse (renderErrorPage (chromeFor ctx.cfg.pohjolaDev) ctx.nonce ctx.lang (errorStatus err)) [ varyHeader ]
-    (Server.errorStatusCode (errorStatus err))
-
--- | SSE-patch-shaped error response — a Datastar action must never be
--- | answered with a full document (the client parses the response body as
--- | one SSE event; a `<!DOCTYPE>` isn't one).
-failureDatastarPatch :: RequestCtx -> AppError -> Aff Server.Response
-failureDatastarPatch ctx err = do
-  logRenderFailure ctx err
-  liftEffect $ Server.sseNoStoreEventResponse
-    (Server.datastarPatchElementsEvent (renderErrorFragment ctx.lang (errorStatus err)))
+  body <- liftEffect (renderErrorPage (chromeFor ctx.cfg.pohjolaDev) ctx.nonce ctx.lang (errorStatus err))
+  pure $ Server.htmlErrorResponse body [ varyHeader ] (Server.errorStatusCode (errorStatus err))
 
 -- | Serve a route.
 -- |
@@ -163,15 +137,9 @@ failureDatastarPatch ctx err = do
 -- | one experimental streaming implementation and dynamically-cached routes
 -- | that would be abstraction ahead of need, and exhaustiveness is the property
 -- | actually wanted.
--- |
--- | Ordinary pages use buffered rendering. Streaming remains an experimental,
--- | unselected path outside this route-level renderer.
--- | Datastar action requests always use the buffered patch path.
 handleRoute :: RequestCtx -> Aff Server.Response
 handleRoute ctx =
-  if isDatastarRequest ctx.headers then
-    handleDatastarPatch ctx
-  else if hasStatusQuery ctx then
+  if hasStatusQuery ctx then
     -- A form-status banner is per-request state. A cached body would drop it,
     -- and a cached body carrying it would show one visitor's banner to the
     -- next. This guard is uniform across every route: previously only the
@@ -188,59 +156,13 @@ handleRoute ctx =
 hasStatusQuery :: RequestCtx -> Boolean
 hasStatusQuery ctx = Map.member "status" ctx.query
 
--- | Datastar @get/@post action — a real request, not a header-detection
--- | probe. Sent automatically by Datastar's client on every action; verified
--- | against data-star.dev/docs.md.
-isDatastarRequest :: Map String String -> Boolean
-isDatastarRequest headers = Map.lookup Datastar.datastarRequestHeader headers == Just "true"
-
--- | Datastar SSE patch. The response morphs the *whole* `#content` shell
--- | (header/main/footer/drawer, via App.DatastarShell.dsSitePage, applied
--- | through App.Ui.Templates.Render.renderPage) — the same cached Html a
--- | full-document request for this route+lang would render, just wrapped in
--- | SSE framing instead of a complete document.
-handleDatastarPatch :: RequestCtx -> Aff Server.Response
-handleDatastarPatch ctx = do
-  let statusful = hasStatusQuery ctx
-  result <- patchHtml statusful ctx
-  case result of
-    Left err -> failureDatastarPatch ctx err
-    Right html ->
-      let
-        event = Server.datastarPatchElementsEvent (render html)
-      in
-        -- Statusful banners are per-request. The full-document path is
-        -- no-store (`htmlOk`); the patch path must match or popstate on
-        -- `?status=` would keep a success banner for max-age=180. `statusful`
-        -- is computed once above -- both this decision and patchHtml's must
-        -- agree on the same fact, so there is exactly one call to
-        -- hasStatusQuery per request, not two independently-trusted ones.
-        if statusful then
-          liftEffect $ Server.sseNoStoreEventResponse event
-        else
-          liftEffect $ Server.sseEventResponseMatching (Map.lookup "if-none-match" ctx.headers) event
-
--- | Html for a Datastar patch request: statusful → fresh; otherwise the
--- | shared cache (the same cache full-document requests use). Takes the
--- | statusful decision from the caller rather than recomputing it, so
--- | handleDatastarPatch's header choice and this render choice can't drift
--- | apart onto two different query snapshots.
-patchHtml :: Boolean -> RequestCtx -> Aff (Either AppError Html)
-patchHtml statusful ctx =
-  if statusful then
-    pageRenderer ctx.cfg ctx.route ctx.lang (statusFor ctx)
-  else if isStaticRoute ctx.route then
-    cachedInner ctx
-  else
-    cachedInnerDynamic ctx
-
 -- | Pure page cached per (route, lang) for the process lifetime.
 cachedStaticPage :: RequestCtx -> Aff Server.Response
 cachedStaticPage ctx = do
   result <- cachedInner ctx
   case result of
     Left err -> failurePage ctx err
-    Right html -> pure $ fullPage ctx Nothing html
+    Right html -> fullPage ctx Nothing html
 
 -- | Data-backed page cached under a TTL.
 cachedDynamicPage :: RequestCtx -> Aff Server.Response
@@ -248,25 +170,25 @@ cachedDynamicPage ctx = do
   result <- cachedInnerDynamic ctx
   case result of
     Left err -> failurePage ctx err
-    Right html -> pure $ fullPage ctx Nothing html
+    Right html -> fullPage ctx Nothing html
 
--- | Lookup or render+insert for static pages. Shared by full-document and
--- | Datastar-patch paths. Never caches `Left` errors.
+-- | Lookup or render+insert for static pages. Never caches `Left` errors: a
+-- | transient failure must not become the page every later request gets.
 cachedInner :: RequestCtx -> Aff (Either AppError Html)
 cachedInner ctx = do
   mCached <- liftEffect $ lookupStatic ctx.cache.static ctx.route ctx.lang
   case mCached of
     Just html -> pure (Right html)
     Nothing -> do
-      result <- pageRenderer ctx.cfg ctx.route ctx.lang Nothing
+      result <- pageRenderer ctx.cfg { status: Nothing } ctx.route ctx.lang
       case result of
         Left err -> pure (Left err)
         Right html -> do
           liftEffect $ insertStatic ctx.cache.static ctx.route ctx.lang html
           pure (Right html)
 
--- | Lookup or render+insert for dynamic pages. Shared by full-document and
--- | Datastar-patch paths. Never caches `Left` errors.
+-- | Lookup or render+insert for dynamic pages. Never caches `Left` errors, for
+-- | the same reason.
 cachedInnerDynamic :: RequestCtx -> Aff (Either AppError Html)
 cachedInnerDynamic ctx = do
   let key = dynamicCacheKey ctx
@@ -274,7 +196,7 @@ cachedInnerDynamic ctx = do
   case mCached of
     Just html -> pure (Right html)
     Nothing -> do
-      result <- pageRenderer ctx.cfg ctx.route ctx.lang Nothing
+      result <- pageRenderer ctx.cfg { status: Nothing } ctx.route ctx.lang
       case result of
         Left err -> pure (Left err)
         Right html -> do
@@ -298,12 +220,12 @@ freshPage ctx = renderThen ctx (const (pure unit))
 -- | Render the page, hand the Html to `store` (which may cache it), respond.
 renderThen :: RequestCtx -> (Html -> Aff Unit) -> Aff Server.Response
 renderThen ctx store = do
-  result <- pageRenderer ctx.cfg ctx.route ctx.lang (statusFor ctx)
+  result <- pageRenderer ctx.cfg { status: statusFor ctx } ctx.route ctx.lang
   case result of
     Left err -> failurePage ctx err
     Right html -> do
       store html
-      pure $ fullPage ctx (statusFor ctx) html
+      fullPage ctx (statusFor ctx) html
 
 -- | Map AppError to HTTP status code
 errorStatus :: AppError -> Int

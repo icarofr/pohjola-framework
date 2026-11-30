@@ -40,6 +40,33 @@ gateSpec =
       offenders <- Scan.findScriptsOutsideAllowlist Policy.scriptAllowlist "src"
       offenders `shouldEqual` []
 
+    -- The scan has to see *both* constructors, or the allowlist is a claim
+    -- about the retired builder only. This pins the second one with a probe:
+    -- a module that reaches for `Solid.DOM.element "script"` outside
+    -- `App.Layout.Head` must be reported, not compiled into a page.
+    it "solid's untyped element \"script\" is caught too" do
+      Scan.containsScriptElement "D.element \"script\" { nonce } [ text body ]"
+        `shouldEqual` true
+      Scan.containsScriptElement "el \"script\" [] []"
+        `shouldEqual` true
+      Scan.containsScriptElement "H.div { class: \"x\" } [ text \"script\" ]"
+        `shouldEqual` false
+
+    it "no untyped Solid element outside allowlist" do
+      offenders <- Scan.findUntypedElementsOutsideAllowlist Policy.untypedElementAllowlist "src"
+      offenders `shouldEqual` []
+
+    -- The allowlist is only a count if the matcher ignores the constructors
+    -- that merely share a prefix. A `createElement` helper or a record field
+    -- called `element` must not be reported as using the untyped hole.
+    it "untyped element matcher is not a substring trap" do
+      Scan.containsUntypedElement "D.element \"path\" { d } []"
+        `shouldEqual` true
+      Scan.containsUntypedElement "H.div { class: \"x\" } []"
+        `shouldEqual` false
+      Scan.containsUntypedElement "browserCreateElement \"div\""
+        `shouldEqual` false
+
     it "no env read outside allowlist" do
       offenders <- Scan.findEnvReadsOutsideAllowlist Policy.envReadAllowlist "src"
       offenders `shouldEqual` []
@@ -86,8 +113,8 @@ gateSpec =
       offenders <- Scan.findForbiddenInFiles [ "el (" ] files
       offenders `shouldEqual` []
 
-    it "no raw Datastar strings outside App.Datastar" do
-      offenders <- Scan.findRawDatastarOutsideDatastar "src"
+    it "the retired transport has not come back" do
+      offenders <- Scan.findRetiredTransportInSrc "src"
       offenders `shouldEqual` []
 
     it "no cross-feature imports" do

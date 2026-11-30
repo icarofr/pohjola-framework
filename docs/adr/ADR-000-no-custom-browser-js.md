@@ -3,6 +3,25 @@
 **Status:** Accepted — amended by `ADR-015` (2026-09-09): the seam module is now `App.Datastar`, not `App.Alpine` (Alpine deleted from the tree), and the CSP threat-model closure below is narrower for Datastar's constructors than it was for Alpine's `Expr`/`Flag`. See ADR-015's "ADR-000 amendment" section before reading the vector analysis below as a description of the current codebase.
 **Date:** 2026-08
 
+## ADR-017 amendment (2026-11-30) — what this ADR says today
+
+The decision below was written against Alpine, then re-pointed at Datastar by
+ADR-015. ADR-017 retired that seam, so three of its five clauses now need
+translating before they can be read as current:
+
+| Clause | Then (2026-08) | Now (ADR-017) |
+|---|---|---|
+| Browser JS | two pinned Alpine assets checked against `static/assets/SHA256SUMS` | **one** first-party script, `static/assets/js/client.js`, built from `src/App/Browser/*` by `make client` (built, not vendored — so it is gitignored and `make assets-check` asserts only it exists) |
+| Inline `<script>` | three `HeadScript`s | `App.Layout.Head` is the **only** module allowed to construct a script element (`Policy.scriptAllowlist`); everything else fails `no script elements outside allowlist` |
+| Interactivity | Alpine attributes in the `Html` ADT | typed signals through `App.Ui.Sdk`; no attribute-embedded JavaScript, and no `onclick` strings |
+| CSP | `'unsafe-eval'` + `'strict-dynamic'` accepted | `script-src 'nonce-<random>' 'self'` — neither directive appears in `src/` at all |
+
+The invariant this ADR actually argues for is unchanged and is now stricter:
+**there is no place in the tree where a template author or a feature module can
+introduce JavaScript.** The asset is first-party and compiled from PureScript;
+the script element is emitted in one allowlisted module; the policy leaves the
+browser no evaluator to reach for.
+
 ## Context
 
 The app is an SSR MPA. Interactivity (nav swaps, dark mode, mobile menu)
@@ -112,13 +131,17 @@ without the nonce is blocked) without breaking Alpine or violating ADR-000.
 
 ### Implementation
 
+*(Superseded 2026-11-30 by ADR-017: there is no placeholder substitution any
+more. The nonce is generated before rendering and threaded into the tree as a
+value, so no post-render string replacement exists to go wrong.)*
+
 - `App.ServerBun.js`: `generateNonce()` FFI (Web Crypto, 18 bytes → base64).
-- `App.Server`: `cspWithNonce` builds the per-request CSP; `withCsp` injects
-  it; `replaceNonce` replaces the `__CSP_NONCE__` placeholder in rendered HTML.
-- `App.Layout.Head`: `cspNoncePlaceholder` constant; all script tags use it.
-- `App.Layout.Page`: all render functions embed the placeholder; `App.Main`
-  replaces it for the streaming path (StringBody replacement happens in
-  `serve`).
+- `App.Server`: `cspWithNonce` builds the per-request CSP; `withCsp` sets the
+  header on the finished response.
+- `App.Layout.Page` / `App.Layout.Document`: the nonce is a parameter of the
+  document render, so every inline script is constructed with it.
+- `App.Layout.Head`: `inlineScript` / `inlineScriptOfType` / `jsonLdScript` are
+  the only constructors of a `<script>` element, and each takes the nonce.
 - Nonces are threaded directly through each response render. HTML containing a
   nonce is private and must not be shared-cached; a browser may reuse its own
   private response, but a shared cache must never replay it to another client.

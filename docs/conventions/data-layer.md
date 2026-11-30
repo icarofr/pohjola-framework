@@ -1,9 +1,17 @@
 # Data layer — async page rendering
 
-Pages are **not** pure. `pageRenderer :: Route -> Lang -> Aff (Either AppError Html)`
-in `Main.purs` is async. Static pages use the `staticPage` smart constructor
-from `App.Layout.Page` (signature `staticPage :: Html -> Aff (Either AppError Html)`).
-Data-backed pages fetch and may return `Left AppError`.
+Two renderers, one document. `App.Page.renderRoute :: Route -> Lang -> Html` is
+**pure** — it is the tree the browser hydrates, so it cannot fetch.
+`App.Page.pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either
+AppError Html)` is the server's and may fetch. Static pages use the `staticPage`
+smart constructor from `App.Layout.Page`
+(signature `staticPage :: Html -> Aff (Either AppError Html)`); data-backed
+pages fetch and may return `Left AppError`.
+
+A data-backed route therefore declares its shape twice — the pre-fetch (pure)
+tree and the fetched (effectful) one — and `make gate` plus `e2e/navigation.spec.js`
+keep the two agreeing. A route whose content cannot be rendered without data has
+no pure arm to hydrate, which is what ADR-022's dashboard seam is about.
 
 ## The two feature templates
 
@@ -28,7 +36,7 @@ for a worked example if you want prior art; the pattern itself:
 3. **Page** (`Page.purs`) — `renderList :: Lang -> Aff (Either AppError Html)`.
    Fetches, pattern-matches: `Right` → render view, `Left` → propagate.
 4. **View** (`View.purs`) — pure rendering from pre-fetched data.
-5. **Router** (`Main.purs`) — maps `Left AppError` to HTTP status
+5. **Router** (`App.Main`) — maps `Left AppError` to HTTP status
    (NotFound → 404, _ → 500) via `renderErrorPage`.
 
 **Done when**: `make check` passes and the page renders data from the

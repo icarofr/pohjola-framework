@@ -5,12 +5,11 @@ module App.Ui.Breadcrumbs
 
 import Prelude
 
-import App.Datastar (dsNavLinkRecord)
-import App.Html (Html, class_, el, href, text)
+import App.Html (Html, attr, class_, el, href, text)
 import App.Ui.Templates.Types (ActionTarget(..), BreadcrumbItem)
 import Data.I18n (Lang)
 import Data.Maybe (Maybe(..))
-import Data.Route (Route)
+import Data.Route (Route, routeUrl)
 
 breadcrumbs :: Lang -> Route -> Array BreadcrumbItem -> Html
 breadcrumbs _ _ [] = el "span" [] []
@@ -24,8 +23,10 @@ renderItem current { label, target } =
     Nothing ->
       [ text label ]
     Just (Internal { lang: linkLang, route }) ->
-      [ dsNavLinkRecord { lang: linkLang, current, target: route }
-          [ class_ "link link-hover" ]
+      [ el "a"
+          ( [ href (routeUrl linkLang route), class_ "link link-hover" ]
+              <> if route == current then [ attr "aria-current" "page" ] else []
+          )
           [ text label ]
       ]
     Just (External { href: url }) ->

@@ -1,13 +1,14 @@
 # Agent Evals
 
 Agent evals for Pohjola. Each eval is a prompt + assertion pair: a
-user-shaped task in `PROMPT.md`, and checks in `check.sh` that verify the agent
-followed our conventions.
+user-shaped task in `PROMPT.md`, and checks in `check.sh` or `check.js` that
+verify the agent followed our conventions. The JS checks (04, 08, 10, 11, 12)
+use the shared helpers in `evals/lib/`; the rest are shell.
 
 Structural policy: `Policy.Law` names catalog inhabitants; `Policy.Contract`
-owns the scan-config lists. `make gate` enforces both. Eval `check.sh`
-scripts call `make gate` for shared laws and keep only eval-unique greps
-(refusal cases the gate does not cover).
+owns the scan-config lists. `make gate` enforces both. Eval checks call
+`make gate` for shared laws and keep only eval-unique assertions (refusal cases
+the gate does not cover).
 
 The point: find places where agents get the conventions wrong, then fix it by
 improving the docs in `docs/conventions/` and `AGENTS.md`.
@@ -19,7 +20,7 @@ Each eval is a directory under `evals/evals/`:
 ```
 evals/evals/01-add-page/
 ├── PROMPT.md   # what you'd type into the agent (user-shaped, not "use X")
-└── check.sh    # assertions — delegate to make gate/test when possible
+└── check.sh    # assertions — or check.js, for the ones using evals/lib/
 ```
 
 The runner is `evals/run-eval.js`. It shows the prompt, lets the agent work,
@@ -70,28 +71,35 @@ Then edit two files:
 `staticPage` from `App.Layout.Page`" is not — you're testing whether the agent
 knows the convention, not whether it can pattern-match a name you handed it.
 
-**`check.sh`** — verify the agent followed conventions. Prefer delegating to
-canonical enforcement instead of duplicating grep rules:
+**`check.js`** (or `check.sh`, for the older fixtures) — verify the agent
+followed conventions. Prefer delegating to canonical enforcement instead of
+duplicating the rules:
 
-```bash
-# Structural + behavioral policy (see evals/evals/10-ui-archetypes/check.js)
-make gate
-make test
+```js
+// Structural + behavioral policy (see evals/evals/10-ui-archetypes/check.js)
+await sh("make gate");
+await sh("make test");
 ```
 
-For task-specific checks (route wired, module exists), targeted greps are fine:
+Task-specific facts get a targeted assertion from the shared helpers
+(`evals/lib/assert.js`, `evals/lib/repo-facts.js`), which read the repo rather
+than shelling out to grep:
 
-```bash
-check "View uses Templates.Render" "grep -q 'App.Ui.Templates.Render' src/App/Features/Team/View.purs"
-check "Page uses Layout.Page" "grep -q 'App.Layout.Page' src/App/Features/Team/Page.purs"
-check "route added" "grep -q 'Team' src/Data/Route.purs"
+```js
+ok(facts.viewUsesTemplate("Team"), "View uses Templates.Render");
+ok(facts.pageUsesStaticPage("Team"), "Page uses Layout.Page");
+ok((await readText("src/Data/Route.purs")).includes("Team"), "route added");
 ```
+
+Checks are JS (`check.js`) so they can use those helpers and fail with a message
+that names the file and the missing fact.
 
 ## Layout
 
 ```
 evals/
-├── evals/          # eval fixtures (PROMPT.md + check.sh each)
+├── evals/          # eval fixtures (PROMPT.md + check.sh or check.js each)
+├── lib/            # assert.js + repo-facts.js shared by the checks
 ├── run-eval.js     # runner
 └── README.md       # this file
 ```
@@ -108,6 +116,6 @@ For a starter template, the repo IS the fixture. The evals serve as:
 2. **Documentation of "correct"** — the assertions encode the conventions.
 3. **Validation for doc changes** — change a convention, run the evals, see if
    they still pass.
-4. **Repo-law CI** — `make eval-repo-law` runs evals that must pass on a clean master (`04-add-ffi`, `05-add-auth`, `08-browser-island`, `09-script-security`, `12-add-ui-component`). Do **not** CI `01`/`02`/`03`: those fail until an agent implements the prompt.
+4. **Repo-law CI** — `make eval-repo-law` runs evals that must pass on a clean master (`04-add-ffi`, `05-add-auth`, `08-browser-interactivity`, `09-script-security`, `12-add-ui-component`). Do **not** CI `01`/`02`/`03`: those fail until an agent implements the prompt.
 
 Post-feature evals (`01-add-page`, `02-add-data-page`, `03-add-form`, `10-ui-archetypes`, `11-edit-chrome`) stay local: run `CHECK=1` after doing the task.

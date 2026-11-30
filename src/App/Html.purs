@@ -1,18 +1,29 @@
--- | Html ADT — a plain rose-tree representation of HTML with a String renderer.
+-- | A tiny builder for `JSX` that keeps the shape the ported templates already
+-- | use: a string tag, a list of key-value attributes, a list of children.
 -- |
--- | Book-aligned: a sum type with an exhaustive pattern-matching interpreter.
--- | Text is escaped by construction. The only unescaped output paths are
--- | `<script>` and `<style>` content (unescaped text elements per the HTML
--- | spec), which is correct — escaping JS or CSS breaks it.
+-- | This is deliberately NOT a second renderer. It has no interpreter of its
+-- | own and no escaping pass: it builds the same `Prop` values a typed element
+-- | builds and hands them to `elementWith`, so the result is an ordinary `JSX`
+-- | node that the server renders and the browser hydrates like any typed
+-- | element. Escaping is Solid's, at Solid's single boundary.
 -- |
--- | This is intentionally NOT a framework — no component model, no virtual DOM,
--- | no event system. It produces a String. Interactivity is handled by Datastar
--- | in the browser.
+-- | It exists so a template written against a string-tag vocabulary
+-- | (`el "div" [ class_ "x" ] [ text "hi" ]`) compiles to Solid without every
+-- | call site being rewritten into typed `H.div` props. New code should use
+-- | `Solid.DOM.HTML` directly; this is for the ported templates.
+-- |
+-- | Two things the old string-rendering ADT did that this does not, both
+-- | deliberate:
+-- |
+-- | - No `Doctype`. The document shell owns the doctype, not a page template.
+-- | - No unescaped `<script>`/`<style>` path. A template that needs a script
+-- |   uses the nonced `App.Layout.Head` helpers, which is the only sanctioned
+-- |   way to emit one (ADR-000).
 module App.Html
   ( Html
-  , Tag
+  , toJSX
+  , fromJSX
   , Attr
-  , doctype
   , el
   , text
   , empty
@@ -42,79 +53,72 @@ module App.Html
   , height_
   , loading_
   , decoding_
-  , render
-  , escape
   ) where
 
 import Prelude
 
-import App.Bun (escapeHTMLImpl)
-import Data.Array (elem)
-import Data.Foldable (foldMap)
 import Data.Maybe (Maybe(..))
+import Solid.Internal.View (Prop, bindingProp, elementWith, htmlNamespace)
+import Solid.JSX (JSX)
+import Solid.JSX as JSX
 
--- ============================================================================
--- Types
--- ============================================================================
-
--- | HTML node — a rose tree.
-data Html
-  = Doctype
-  | Element Tag (Array Attr) (Array Html)
-  | Text String -- escaped on render (except inside script/style)
-  | Fragment (Array Html) -- transparent wrapper for concatenation
-  | Empty
-
--- | Tag name, e.g. "div", "a", "img"
-type Tag = String
-
--- | Attribute — value is Nothing for boolean attributes (required, defer)
-type Attr = { key :: String, value :: Maybe String }
-
--- ============================================================================
--- Semigroup / Monoid — enables foldMap for concatenating Html fragments
--- ============================================================================
+-- | A node is a Solid `JSX` tree.
+-- |
+-- | A newtype rather than a type alias, because the templates compose page
+-- | sections with `<>` and `JSX` has no `Semigroup`: `fragment` is exactly the
+-- | append a rose tree needs, and the instance has to live next to the type it
+-- | is defined on or the compiler refuses it as an orphan. The newtype is that
+-- | type, so the instance is lawful and local instead of a global claim about
+-- | Solid's tree.
+newtype Html = Html JSX
 
 instance semigroupHtml :: Semigroup Html where
-  append a b = Fragment [ a, b ]
+  append (Html a) (Html b) = Html (JSX.fragment [ a, b ])
 
 instance monoidHtml :: Monoid Html where
-  mempty = Empty
+  mempty = Html JSX.empty
 
--- ============================================================================
--- Constructors
--- ============================================================================
+-- | The underlying Solid node, for the shell and document that hand a page to
+-- | `Solid.DOM`'s renderer.
+toJSX :: Html -> JSX
+toJSX (Html node) = node
 
--- | Document type declaration — `<!DOCTYPE html>`. Takes no arguments;
--- | cannot carry user data.
-doctype :: Html
-doctype = Doctype
+-- | Wrap an already-typed `JSX` node back into `Html`, for the few places that
+-- | build with `Solid.DOM.HTML` directly (the error page) and still have to hand
+-- | a page body to the document.
+fromJSX :: JSX -> Html
+fromJSX = Html
 
--- | Create an element with attributes and children.
-el :: Tag -> Array Attr -> Array Html -> Html
-el = Element
+-- | A key-value attribute. `Nothing` is a boolean attribute (`required`).
+type Attr = { key :: String, value :: Maybe String }
 
--- | Escaped text node.
+-- | An element: string tag, attributes, children.
+el :: String -> Array Attr -> Array Html -> Html
+el tag attrs children =
+  Html (elementWith htmlNamespace tag (map toProp attrs) (map toJSX children))
+
 text :: String -> Html
-text = Text
+text = Html <<< JSX.text
 
--- | Empty node — renders to "".
 empty :: Html
-empty = Empty
+empty = Html JSX.empty
 
--- ============================================================================
--- Attribute constructors
--- ============================================================================
+-- | One attribute as a Solid prop. An empty value is how HTML spells a present
+-- | boolean attribute (`required`), so a `Nothing` becomes `""` rather than
+-- | being dropped.
+toProp :: Attr -> Prop ()
+toProp { key, value } = bindingProp key identity
+  ( case value of
+      Nothing -> ""
+      Just v -> v
+  )
 
--- | Key-value attribute: attr "href" "/fr"
 attr :: String -> String -> Attr
 attr key value = { key, value: Just value }
 
--- | Boolean attribute: flag "required" renders as just "required"
 flag :: String -> Attr
 flag key = { key, value: Nothing }
 
--- Common shortcuts
 class_ :: String -> Attr
 class_ = attr "class"
 
@@ -186,69 +190,3 @@ loading_ = attr "loading"
 
 decoding_ :: String -> Attr
 decoding_ = attr "decoding"
-
--- ============================================================================
--- Escaping
--- ============================================================================
-
--- | Escape HTML special characters via Bun's SIMD-accelerated escapeHTML.
--- | Escapes & < > " ' — same set as the previous pure PS implementation.
--- | Note: Bun emits &#x27; for single quotes (was &#39; in the pure version);
--- | both are valid HTML5 entities.
-escape :: String -> String
-escape = escapeHTMLImpl
-
--- ============================================================================
--- Rendering — the single interpreter (exhaustive pattern match)
--- ============================================================================
-
--- | Render Html to a String.
-render :: Html -> String
-render = case _ of
-  Doctype -> "<!DOCTYPE html>"
-  Element tag attrs children ->
-    if isVoid tag then
-      "<" <> tag <> renderAttrs attrs <> " />"
-    else if isScriptOrStyle tag then
-      "<" <> tag <> renderAttrs attrs <> ">" <> foldMap renderUnescaped children <> "</" <> tag <> ">"
-    else
-      "<" <> tag <> renderAttrs attrs <> ">" <> foldMap render children <> "</" <> tag <> ">"
-  Text s -> escape s
-  Fragment children -> foldMap render children
-  Empty -> ""
-
--- | Render children without escaping — for <script> and <style> content.
--- | These are unescaped text elements in the HTML spec: their content is
--- | not parsed as HTML, so escaping would break the JS/CSS.
-renderUnescaped :: Html -> String
-renderUnescaped = case _ of
-  Text s -> s
-  Fragment children -> foldMap renderUnescaped children
-  Empty -> ""
-  Element tag attrs children -> render (Element tag attrs children)
-  Doctype -> "<!DOCTYPE html>"
-
-renderAttrs :: Array Attr -> String
-renderAttrs = foldMap renderAttr
-
-renderAttr :: Attr -> String
-renderAttr { key, value } = case value of
-  Nothing -> " " <> key
-  Just v -> " " <> key <> "=\"" <> escape v <> "\""
-
--- ============================================================================
--- Void elements — self-closing tags (no children, no closing tag)
--- ============================================================================
-
-voidElements :: Array Tag
-voidElements = [ "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr" ]
-
-isVoid :: Tag -> Boolean
-isVoid tag = elem tag voidElements
-
--- ============================================================================
--- Unescaped text elements — content is not HTML-escaped (HTML spec)
--- ============================================================================
-
-isScriptOrStyle :: Tag -> Boolean
-isScriptOrStyle tag = tag == "script" || tag == "style"

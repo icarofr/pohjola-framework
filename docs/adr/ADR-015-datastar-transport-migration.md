@@ -1,6 +1,10 @@
 # ADR-015: Migrate from Alpine + Alpine AJAX to Datastar
 
-**Status:** Accepted
+**Status:** Superseded by **ADR-017** (2026-11-30) — the transport is gone from
+the tree. Kept in full because its measurements are the evidence ADR-017 argues
+from: 12,374 B gzip against Alpine AJAX's 20,430 B, and the three costs that
+survived the win (an evaluator in the CSP, a second rendering model, and a
+hand-written router the gate could not see).
 **Date:** 2026-09-09
 **Supersedes:** ADR-011 (Alpine AJAX frozen transport)
 **Amends:** ADR-000 (client seam tiers, CSP threat model)
@@ -66,7 +70,7 @@ ADR-011's stated reasons for keeping Alpine, checked against the spike:
 |---|---|---|
 | Shell navigation | `App.Datastar.dsNavGet` / `dsNavLinkRecord` / `dsSpaLink` | Internal links → `dsSpaLink`/`dsNavLinkRecord`; language switch → `dsLangLink` (chrome only) |
 | Local UI | `App.Datastar` (`DsFlag`, theme, menus) | All chrome through typed builders |
-| Glue (owned) | `dsShellRouterScript` (`App.Layout.Scripts`), `datastar-request` detection | Documented in `docs/conventions/datastar-contracts.md`; tested in ContractSpec + e2e |
+| Glue (owned) | `dsShellRouterScript` (`App.Layout.Scripts`), `datastar-request` detection | Documented in `docs/conventions/datastar-contracts.md` (both retired with this ADR by 017); tested in ContractSpec + e2e |
 | Server response | `isDatastarRequest` / `Server.sseEventResponse` | `datastar-request: true` header only (no query-param fallback — see below); `Vary: datastar-request` |
 
 Unlike ADR-011's decision to keep both stacks side by side pending a spike
@@ -273,7 +277,7 @@ events fired across the same sequence on the live server.
 
 - `.scratch/datastar-streaming-transport/spec.md`, `findings.md`,
   `code-review.md` — the spike's spec, measured results, and review history
-- [`docs/conventions/datastar-contracts.md`](../conventions/datastar-contracts.md) — typed constructor seam (supersedes `alpine-contracts.md`)
+- ~~`docs/conventions/datastar-contracts.md`~~ — the typed constructor seam this ADR introduced. **Retired** with the transport in ADR-017; the file is gone, and the rules that survived (no raw HTML string seam, closed over typed values) live in ADR-017 and `docs/conventions/chrome-checklist.md`.
 - [`docs/adr/ADR-000-no-custom-browser-js.md`](ADR-000-no-custom-browser-js.md) — amended above
 - [`docs/adr/ADR-007-bun-serve.md`](ADR-007-bun-serve.md) — fragment/patch protocol origin
 - [`docs/adr/ADR-010-browser-island-integration.md`](ADR-010-browser-island-integration.md) — proposed island runtime (do not implement); still not what this migration is

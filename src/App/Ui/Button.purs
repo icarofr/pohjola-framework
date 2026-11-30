@@ -3,10 +3,9 @@ module App.Ui.Button where
 
 import Prelude
 
-import App.Datastar (dsSpaLink)
 import App.Html (Html, class_, el, href, rel_, target_, text)
 import Data.I18n (Lang)
-import Data.Route (Route)
+import Data.Route (Route, routeUrl)
 
 data ButtonVariant
   = ButtonPrimary
@@ -34,10 +33,17 @@ renderSize = case _ of
 btnClass :: ButtonVariant -> Size -> String
 btnClass v s = "btn " <> renderVariant v <> " " <> renderSize s
 
+-- | A styled anchor to a route.
+-- |
+-- | A plain `<a href>` — navigation is a document request (ADR-021), so there
+-- | is nothing to intercept and no marker to attach. The href is derived from
+-- | the same `routeUrl` the sitemap and canonical links use.
 buttonLink :: { variant :: ButtonVariant, size :: Size, lang :: Lang, route :: Route } -> String -> Html
 buttonLink props label =
-  dsSpaLink props.lang props.route
-    [ class_ (btnClass props.variant props.size) ]
+  el "a"
+    [ href (routeUrl props.lang props.route)
+    , class_ (btnClass props.variant props.size)
+    ]
     [ text label ]
 
 buttonLinkExternal :: { variant :: ButtonVariant, size :: Size, href :: String } -> String -> Html

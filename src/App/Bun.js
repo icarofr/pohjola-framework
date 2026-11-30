@@ -1,12 +1,20 @@
 // App.Bun.js
 // Bun native utility bindings — SIMD-accelerated escapeHTML, XML.stringify,
 // and Bun-native file/hash helpers for the migration runner
-// (Bun.file + Glob + Bun.SHA256 — no node:fs).
+// (Bun.file + Glob + Bun.SHA256).
 // Plumbing only, no app logic (ADR-007).
+//
+// `node:fs` appears exactly once, for `exists`. Purity is about which
+// questions the module can answer, not which specifier it spells: a
+// synchronous "does this path exist" has no Bun equivalent — `Bun.file`'s
+// `exists()` is async — and awaiting it inside an `Effect Boolean` would
+// return a truthy Promise instead of the answer.
 //
 // Tests run under Bun (make test uses bun -e, not spago test/Node),
 // so Bun native APIs are always available. No Node fallback needed.
 //
+import { existsSync } from "node:fs";
+
 // PS FFI calls are curried. Callback pattern (like fetchImpl):
 //   onSuccess(result) returns a thunk; onSuccess(result)() executes it.
 //   onError(message) likewise. PS wraps via makeAff.
@@ -62,10 +70,11 @@ export function sha256Hex(text) {
 }
 
 // exists :: String -> Effect Boolean
-// Bun.file(path).exists() — sync.
+// (Bun.file(path).exists() returns a Promise, so it is a truthy object in a
+// synchronous Effect — existsSync is the honest binding for this signature.)
 export function exists(path) {
   return function () {
-    return Bun.file(path).exists();
+    return existsSync(path);
   };
 }
 

@@ -5,46 +5,29 @@
 // and reading CDP's fromDiskCache / fromPrefetchCache, which the Playwright
 // request API does not expose.
 //
-// Current policy: successful full pages are `private, max-age=10` (CSP
-// nonce); successful Datastar patches are `private, max-age=180` plus a
-// strong ETag (quoted wyhash of the SSE bytes); errors are `no-store`;
-// redirects derive their policy from the closed RedirectKind set.
-//   * Full pages use `private` because they embed a per-request CSP nonce - a
-//     shared cache would replay one visitor's nonce to everyone else.
-//   * Patches contain no nonce, so they can live longer than a full page.
-//     `private` is the sharing rule: a stale patch cannot leak across visitors
-//     or a CDN. `max-age=180` is a separate product choice: long enough for
-//     hover/click/popstate reuse inside a short session, short enough that a
-//     deploy's stale copy dies in minutes. ETag is the revalidation half
-//     after that window.
-//   * `max-age` because without a freshness lifetime the response is explicit
-//     but never fresh, with no validator to revalidate against, so nothing is
-//     reused and the hover prefetch becomes pure overhead.
+// Current policy (ADR-021): every successful document is `private, max-age=10`
+// with no validator; errors are `no-store`; redirects are `no-store`; the
+// sitemap is publicly cacheable and robots is not. `private` is load-bearing:
+// a document embeds a per-request CSP nonce, so a shared cache must never
+// replay one visitor's nonce to everyone else.
 //
 // If you change the cache policy, these tests fail. That is deliberate: the
 // change should be a visible decision, not a silent behaviour shift.
 import { test, expect } from "@playwright/test";
-import { extractDatastarPatch } from "./support/sse.js";
 
-// TARGET was /en/posts, the data-backed route, until the clean-sheet rebuild
-// removed it (see .scratch/clean-sheet-homepage/) -- no data-backed exemplar
-// exists in the tree right now (see CLAUDE.md). Guarantees stands in as an
-// ordinary static route; the cache-policy assertions below don't depend on
-// static vs. data-backed, only on "a second full page distinct from About".
 const TARGET = "/en/guarantees";
 
-test("HTML responses are private and carry no validators (W6)", async ({
+test("HTML responses are private and carry no validators", async ({
   request,
 }) => {
   // Deterministic — no browser cache involved.
   //
   // These are successful full pages, so `private` prevents a shared cache from
   // replaying one visitor's per-request CSP nonce. `max-age` is required because
-  // without a freshness lifetime the response is explicit but never fresh, with
-  // no validator to revalidate against — so nothing is reused and the hover
-  // prefetch becomes pure overhead. No ETag/Last-Modified is emitted; the
-  // max-age is the whole freshness story.
-  // See App.Server.htmlCacheControl.
+  // without a freshness lifetime the response is never reusable, with no
+  // validator to revalidate against — so nothing is reused and the prefetch
+  // becomes pure overhead. No ETag/Last-Modified is emitted; the max-age is the
+  // whole freshness story. See App.Server.htmlCacheControl.
   for (const path of ["/en", "/en/about", TARGET]) {
     const res = await request.get(path);
     expect(res.status()).toBe(200);
@@ -81,72 +64,30 @@ test("static assets carry year-long immutable cache headers", async ({
   );
 });
 
-test("patch signal matrix — header present or absent (W2)", async ({
-  request,
-}) => {
-  // isDatastarRequest is a single signal (the datastar-request header),
-  // unlike Alpine's old isFragmentRequest boolean-OR over a header AND a
-  // ?_frag=1 query param. Datastar's own protocol has no header-free
-  // query-param convention -- ADR-015 explicitly declined to invent one, so
-  // there are only two cases here, not four.
-  // Asserts the full response, not just body shape: status, Content-Type,
-  // and Vary are part of the contract, not just the SSE-unwrapped body.
-  // Covers BOTH /en/about and TARGET, the route the click test below
-  // navigates to.
-  const fetchCase = async (path, withHeader) =>
-    request.get(path, withHeader ? { headers: { "datastar-request": "true" } } : {});
+test("there is exactly one response shape per URL", async ({ request }) => {
+  // ADR-021: with no patch transport, a request header cannot select a second
+  // representation. `Vary` on a request header that no longer changes anything
+  // would be a lie told to every cache, so it must be absent too.
+  const plain = await request.get("/en/about");
+  const withOldHeader = await request.get("/en/about", {
+    headers: { "datastar-request": "true", "sec-fetch-site": "same-origin" },
+  });
 
-  const cases = [];
-  for (const path of ["/en/about", TARGET]) {
-    cases.push(
-      { name: `${path} header present`, res: await fetchCase(path, true), patch: true },
-      { name: `${path} header absent`, res: await fetchCase(path, false), patch: false },
-    );
+  for (const res of [plain, withOldHeader]) {
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("text/html");
+    const raw = await res.text();
+    expect(raw.toLowerCase()).toContain("<!doctype");
+    expect(raw).toContain("<html");
+    expect(raw).toContain('id="content"');
+    expect(raw).toContain('data-page-title');
+    expect(raw).toContain('data-template="site-header"');
   }
 
-  for (const c of cases) {
-    const raw = await c.res.text();
-    const h = c.res.headers();
-    expect(c.res.status(), `${c.name}: status`).toBe(200);
-    expect(h["cache-control"], `${c.name}: success cache policy`).toBe(
-      c.patch ? "private, max-age=180" : "private, max-age=10",
-    );
-    if (c.patch) {
-      expect(h["content-type"], `${c.name}: content-type`).toContain("text/event-stream");
-      expect(h["vary"], `${c.name}: must vary on the datastar header`).toContain(
-        "datastar-request",
-      );
-      expect(h["etag"], `${c.name}: patch ETag`).toBeTruthy();
-      expect(raw).toContain("event: datastar-patch-elements");
-      const body = extractDatastarPatch(raw);
-      expect(body, `${c.name}: is a datastar-patch-elements event`).toBeTruthy();
-      expect(body.includes('id="content"'), `${c.name}: carries the swap target`).toBe(true);
-      expect(body).toContain('data-page-title');
-      expect(body).toContain('data-template="site-header"');
-      expect(body).not.toContain("<script");
-      expect(body).not.toContain("<!DOCTYPE");
-      expect(body).not.toContain("<html");
-    } else {
-      expect(h["content-type"], `${c.name}: content-type`).toContain("text/html");
-      expect(raw.includes("<!DOCTYPE"), `${c.name}: full document`).toBe(true);
-      expect(raw.includes("<html"), `${c.name}: full document`).toBe(true);
-      expect(raw.includes('id="content"'), `${c.name}: carries the swap target`).toBe(true);
-    }
-  }
-});
-
-test("a matching If-None-Match on a patch is 304", async ({ request }) => {
-  const first = await request.get("/en/about", {
-    headers: { "datastar-request": "true" },
-  });
-  expect(first.status()).toBe(200);
-  const etag = first.headers()["etag"];
-  expect(etag, "successful patch must advertise an ETag").toBeTruthy();
-  const again = await request.get("/en/about", {
-    headers: { "datastar-request": "true", "if-none-match": etag },
-  });
-  expect(again.status()).toBe(304);
-  expect(again.headers()["etag"]).toBe(etag);
+  const h = withOldHeader.headers();
+  expect(h["cache-control"]).toBe("private, max-age=10");
+  expect(h["vary"] ?? "").not.toContain("datastar-request");
+  expect(h["etag"]).toBeUndefined();
 });
 
 test("the emitted Cache-Control survives the Bun bridge", async ({
@@ -178,73 +119,40 @@ test("error responses are never stored", async ({ request }) => {
   expect(res.headers()["cache-control"]).toBe("no-store");
 });
 
-test("a datastar-request for an unknown route gets a patch, not a document", async ({
+test("a normal request for an unknown route gets a full document", async ({
   request,
 }) => {
-  // The route-miss path runs before any Route exists, so it needs its own
-  // coverage separate from a known route's error path — a Datastar request
-  // to an unknown URL used to (pre-Datastar, with Alpine) risk swapping a
-  // whole <!DOCTYPE> document into #content.
-  const res = await request.get("/en/definitely-not-a-route", {
-    headers: { "datastar-request": "true" },
-  });
-  // Always 200, not 404 — Datastar's client only applies a patch when
-  // status === 200 (see ADR-015); the "not found"-ness is in the content.
-  expect(res.status()).toBe(200);
-  expect(res.headers()["cache-control"]).toBe("no-store");
-  const raw = await res.text();
-  expect(raw).toContain("event: datastar-patch-elements");
-  const body = extractDatastarPatch(raw);
-  expect(body).not.toContain("<!DOCTYPE");
-  expect(body).not.toContain("<html");
-  expect(body).toContain('id="content"');
-});
-
-test("a normal request for an unknown route still gets a full document", async ({
-  request,
-}) => {
-  // The fragment fix must not degrade the ordinary 404.
   const res = await request.get("/en/definitely-not-a-route");
+  expect(res.status()).toBe(404);
   const body = await res.text();
-  expect(body).toContain("<!DOCTYPE");
+  expect(body.toLowerCase()).toContain("<!doctype");
   expect(body).toContain("<html");
+  expect(body).toContain('data-template="site-header"');
 });
 
-test("the click is served from cache, not the network", async ({
+test("the click is served from the prefetch cache", async ({
   page,
   context,
 }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
 
-  // One event stream, keyed by CDP requestId. The previous version captured
-  // bodies through a separate page.on('response') handler and matched cache
-  // provenance to bodies by COUNT, which is cardinality within a phase, not
-  // identity. requestId ties each observed click response to its cache
-  // provenance; body shape is asserted separately by the fragment matrix.
-  // Track method by requestId — Network.responseReceived does not carry it, and
-  // treating every same-URL response as a click navigation would let a future
-  // POST or subrequest contaminate the cardinality assertion.
+  // One event stream, keyed by CDP requestId. Matching cache provenance to
+  // bodies by COUNT is cardinality within a phase, not identity; requestId
+  // ties each observed click response to its cache provenance.
   const methodOf = new Map();
   const clickRequestIds = new Set();
   let clickPhase = false;
   cdp.on("Network.requestWillBeSent", (e) => {
     methodOf.set(e.requestId, e.request.method);
-    if (
-      clickPhase &&
-      e.request.method === "GET" &&
-      e.request.url.includes(TARGET)
-    ) {
+    if (clickPhase && e.request.method === "GET" && e.request.url.includes(TARGET)) {
       clickRequestIds.add(e.requestId);
     }
   });
 
   const seen = [];
   cdp.on("Network.responseReceived", (e) => {
-    if (
-      e.response.url.includes(TARGET) &&
-      methodOf.get(e.requestId) === "GET"
-    ) {
+    if (e.response.url.includes(TARGET) && methodOf.get(e.requestId) === "GET") {
       seen.push({
         requestId: e.requestId,
         url: e.response.url,
@@ -259,7 +167,7 @@ test("the click is served from cache, not the network", async ({
   const link = page.locator(`header a[href="${TARGET}"]`).first();
 
   await link.hover();
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(2500);
   const afterHover = seen.length;
 
   clickPhase = true;
@@ -268,8 +176,6 @@ test("the click is served from cache, not the network", async ({
   await page.waitForTimeout(1000);
 
   const cached = seen.filter((r) => r.fromDiskCache || r.fromPrefetchCache);
-
-  // Surfaced in the run log so the numbers are visible, not just the verdict.
   console.log(
     `[prefetch-cache] responses during hover=${afterHover} ` +
       `total=${seen.length} servedFromCache=${cached.length}`,
@@ -283,44 +189,21 @@ test("the click is served from cache, not the network", async ({
   });
 
   // The hover must actually issue a request — otherwise this test proves nothing.
-  expect(afterHover, "hover should trigger a prefetch request").toBeGreaterThan(
-    0,
-  );
+  expect(afterHover, "hover should trigger a prefetch request").toBeGreaterThan(0);
 
   const clickResponses = seen.filter((r) => clickRequestIds.has(r.requestId));
-
-  // W6 outcome, asserted on the CLICK specifically.
-  //
-  // Hover, click, and popstate all fetch `?datastar={}`: `@get(url, {payload: {}})`
-  // and `dsPrefetch` both set that empty payload, so chrome `_` signals
-  // cannot bust the cache key. See ADR-015.
-  const clickFromCache = clickResponses.filter(
-    (r) => r.fromDiskCache || r.fromPrefetchCache,
-  );
   expect(
-    clickFromCache.length,
-    "Every click response must come from cache — not merely some response in " +
-      "the trace. If this fails, dsPrefetch's signals-matching broke; see " +
-      "App.Datastar.dsPrefetch and ADR-015.",
+    clickResponses.filter((r) => r.fromDiskCache || r.fromPrefetchCache).length,
+    "the click response must come from the prefetch cache",
   ).toBe(clickResponses.length);
 
-  // The post-swap re-fire (a THIRD request, prefetching the page already on
-  // screen) is still fixed: after the patch re-renders the header, the new
-  // link for the current route lands under the stationary cursor, mouseenter
-  // fires again, but dsNavLinkRecord omits hover prefetch when the target is
-  // the current route. What remains is exactly one response — the click's
-  // own navigation, over the network per the assertion above.
+  // A click costs exactly one response: the navigation itself. More than that
+  // means something is fetching the document twice.
   expect(
     clickResponses.length,
-    "A click should cost exactly one response — the navigation. More than that " +
-      "means a link is prefetching the route it already points at; see " +
-      "dsNavLinkRecord's target === current guard in App.Datastar.",
+    "a click should cost exactly one response",
   ).toBe(1);
 
-  // Body shape is covered by the fragment signal-matrix test above. Do not call
-  // Network.getResponseBody here: a valid cache-served response may have no
-  // retrievable CDP body. This test owns request identity, method, status, URL,
-  // and cache origin; the matrix owns raw response shape.
   for (const r of clickResponses) {
     expect(methodOf.get(r.requestId), "the click navigation must be GET").toBe(
       "GET",

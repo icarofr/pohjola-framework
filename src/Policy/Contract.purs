@@ -25,6 +25,7 @@ module Policy.Contract
   , textTonePattern
   , uiPrimitiveModules
   , uiTemplateModules
+  , untypedElementAllowlist
   ) where
 
 import Prelude
@@ -44,17 +45,44 @@ policyScanExclusions =
 -- | Foreign import is allowed only in these modules (ADR-003).
 ffiAllowlist :: Array String
 ffiAllowlist =
-  [ "src/App/ServerBun.purs"
+  [ -- The ui-sdk behavior seam (ADR-019). Props in, ui-sdk parts out.
+    "src/App/Ui/Sdk.purs"
+  -- Run an effect one task later. A scheduler, not behavior: the shell needs
+  -- it because a focus move races the `inert` write it happens with, and no
+  -- `web-*` package in this dependency set exposes a task queue.
+  , "src/App/Layout/Shell.purs"
+  -- Read `open` off the `<details>` a `toggle` listener is on: `dom-indexed`
+  -- binds `open` but has no `ontoggle`, and the wrapped event has no
+  -- `target`. Also the sole home for SVG and attribute shapes the typed layer
+  -- cannot express.
+  , "src/App/Layout/Attrs.purs"
+  -- Document delegation that lands the lightbox on the plate whose tile was
+  -- clicked. Event plumbing over server markup, no app logic behind it.
+  , "src/App/Browser/PlateInvoker.purs"
+  , "src/App/ServerBun.purs"
   , "src/App/FetchBun.purs"
   , "src/App/Bun.purs"
   , "src/App/Data/SQL.purs"
   ]
 
+-- | The only modules allowed to emit an unescaped `<script>` body. Since
+-- | ADR-017 every inline script is generated here, from a constant in this
+-- | repo, with a per-request nonce.
 scriptAllowlist :: Array String
 scriptAllowlist =
-  [ "src/App/Layout/Scripts.purs"
-  , "src/App/Layout/Page.purs"
-  , "src/App/DatastarShell.purs"
+  [ "src/App/Layout/Head.purs" ]
+
+-- | `Solid.DOM.element` is the one untyped constructor in the view layer: it
+-- | takes any tag name and any attribute record, so it can reach props no typed
+-- | element exposes. It is not banned outright because three seams genuinely
+-- | need it — the SVG/`details`/`img` attribute helpers, the head's script and
+-- | style emitters, and the browser-side font-face injector. Every other module
+-- | has to go through those, which is what keeps the untyped surface countable.
+untypedElementAllowlist :: Array String
+untypedElementAllowlist =
+  [ "src/App/Layout/Attrs.purs"
+  , "src/App/Layout/Head.purs"
+  , "src/App/Browser/BodyFace.purs"
   ]
 
 envReadAllowlist :: Array String
@@ -64,7 +92,12 @@ envReadAllowlist =
 
 bannedSubstrings :: Array String
 bannedSubstrings =
-  [ "unsafeCoerce"
+  [ -- `purs-solid`'s one unescaped-string constructor, documented as "pass only
+    -- trusted or sanitized HTML". Banning it here is what keeps ADR-001's
+    -- property ("no unescaped string constructor") true under the view layer
+    -- that replaces App.Html. See ADR-017.
+    "innerHTML"
+  , "unsafeCoerce"
   , "unsafePerformEffect"
   , "unsafePartial"
   , "unsafeCompare"
@@ -198,7 +231,13 @@ uiPrimitiveModules =
   , "src/App/Ui/Divider.purs"
   , "src/App/Ui/EmptyState.purs"
   , "src/App/Ui/Form.purs"
+  , "src/App/Ui/Picture.purs"
   , "src/App/Ui/Prose.purs"
+  -- The ui-sdk behavior seam (ADR-019). A primitive by the same test as the
+  -- rest of this list: a closed interface the templates render through, not a
+  -- feature-local helper. Listing it makes the feature-view import ban below
+  -- cover it automatically, which is what keeps ui-sdk out of a view.
+  , "src/App/Ui/Sdk.purs"
   , "src/App/Ui/Stat.purs"
   , "src/App/Ui/TextTone.purs"
   ]

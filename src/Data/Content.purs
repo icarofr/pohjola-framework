@@ -33,6 +33,15 @@ derive newtype instance eqServiceId :: Eq ServiceId
 bookingUrl :: String
 bookingUrl = "https://github.com/icarofr/pohjola-framework"
 
+-- | Where the shell's "Contact" / "Inquiry" links send a visitor.
+-- |
+-- | A framework checkout has no site of its own, so this points at the repo.
+-- | An app overrides it with its own destination — a WhatsApp deep link, a
+-- | mailto, a contact route — and every place the shell offers to get in touch
+-- | picks it up from here rather than hardcoding a phone number in the chrome.
+contactHref :: String
+contactHref = bookingUrl <> "/issues"
+
 -- | Link to a specific file at the repo's default branch — for guarantee
 -- | cards that back a claim with the actual code/config enforcing it, not
 -- | just the repo root.
@@ -48,10 +57,13 @@ issuesUrl = bookingUrl <> "/issues"
 policyGateUrl :: String
 policyGateUrl = repoFileUrl "src/Policy/Contract.purs"
 
--- | Backs "Locked-down browser surface" — the Html ADT with no
--- | general-purpose unescaped-HTML constructor (docs/GUARANTEES.md row 4).
+-- | Backs "Locked-down browser surface" — the one module allowed to emit an
+-- | inline `<script>` body, every one from a constant in this repo and carrying
+-- | a per-request nonce (docs/GUARANTEES.md rows 4 and 11; ADR-017). It is the
+-- | counterpart to `policyGateUrl`: the gate bans the unescaped-HTML prop, and
+-- | this file is the narrow, nonce-mediated path that replaces it.
 htmlSourceUrl :: String
-htmlSourceUrl = repoFileUrl "src/App/Html.purs"
+htmlSourceUrl = repoFileUrl "src/App/Layout/Head.purs"
 
 -- | Backs "Proven on every push" — matches docs/GUARANTEES.md row 19's own
 -- | "Verify with" column exactly.

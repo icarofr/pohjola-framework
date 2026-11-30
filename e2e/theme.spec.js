@@ -32,7 +32,7 @@ test.describe("DaisyUI theme (data-theme)", () => {
     );
   });
 
-  test("dark theme survives AJAX nav", async ({ page }) => {
+  test("dark theme survives navigation", async ({ page }) => {
     await page.goto("/en");
     await page.evaluate(
       ([dark]) => {

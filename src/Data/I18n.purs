@@ -11,6 +11,7 @@ module Data.I18n
   , defaultLang
   , dict
   , fr
+  , htmlLang
   , langTag
   , parseLang
   ) where
@@ -38,6 +39,15 @@ langTag :: Lang -> String
 langTag En = "en"
 langTag Fr = "fr"
 langTag Pt = "pt"
+
+-- | The BCP-47 tag for `lang`/`hreflang` attributes. Distinct from `langTag`,
+-- | which is the URL segment: Portuguese is `pt` in a path and `pt-BR` in a
+-- | document, and using the URL segment for both tells a screen reader and a
+-- | crawler the wrong thing.
+htmlLang :: Lang -> String
+htmlLang En = "en"
+htmlLang Fr = "fr"
+htmlLang Pt = "pt-BR"
 
 parseLang :: String -> Maybe Lang
 parseLang "en" = Just En
@@ -69,10 +79,12 @@ type ServiceCopy =
 
 type Dictionary =
   { nav ::
-      { home :: String
+      { brand :: String
+      , home :: String
       , about :: String
       , guarantees :: String
       , docs :: String
+      , contact :: String
       }
   , hero ::
       { eyebrow :: String
@@ -98,6 +110,7 @@ type Dictionary =
       , resources :: String
       , github :: String
       , issues :: String
+      , inquiryTitle :: String
       , copyright :: String
       }
   , seo ::
@@ -169,6 +182,10 @@ type Dictionary =
       , closeLabel :: String
       , authorLabel :: String
       , publishedLabel :: String
+      , langPt :: String
+      , langEn :: String
+      , langFr :: String
+      , disclaimer :: String
       }
   }
 
@@ -179,10 +196,12 @@ type Dictionary =
 en :: Dictionary
 en =
   { nav:
-      { home: "Home"
+      { brand: "Pohjola"
+      , home: "Home"
       , about: "About"
       , guarantees: "Guarantees"
       , docs: "Docs (soon)"
+      , contact: "Contact"
       }
   , hero:
       { eyebrow: "PureScript on Bun"
@@ -198,7 +217,7 @@ en =
       , serviceCopy: \sid -> case sid of
           ServiceId "service-1" ->
             { title: "PureScript Type Safety"
-            , description: "Total pattern matching, no null, an XSS-safe Html type. A route your code doesn't handle is a compile error, not a 3am page."
+            , description: "Total pattern matching, no null, and escaping at one boundary: Solid's value boundary, with the unescaped-HTML prop banned in src/. A route your code doesn't handle is a compile error, not a 3am page."
             , actionLabel: "See the guarantees"
             }
           ServiceId "service-2" ->
@@ -207,8 +226,8 @@ en =
             , actionLabel: "Learn more"
             }
           ServiceId "service-3" ->
-            { title: "Typed Datastar Seams"
-            , description: "Client interactivity comes from closed PureScript types, not hand-rolled scripts. There's no way to slip an unchecked onclick string past the policy gate."
+            { title: "Solid Rendering, No Router"
+            , description: "Pages are typed Solid views rendered to a string on the server and hydrated from the same tree. Navigation is a plain document request, warmed by Speculation Rules instead of a client router."
             , actionLabel: "Learn more"
             }
           _ -> { title: "", description: "", actionLabel: "" }
@@ -231,6 +250,7 @@ en =
       , resources: "Resources"
       , github: "Source Code"
       , issues: "Bug Tracker"
+      , inquiryTitle: "Get in touch"
       , copyright: "© 2026 Pohjola Framework. Open source software."
       }
   , about:
@@ -246,10 +266,10 @@ en =
           , intro: "Six choices that shape every decision in this codebase."
           , items:
               { one: { title: "The compiler over the reviewer", description: "A missing case, an unescaped string, a forbidden import, caught by `spago build` and `make gate`, not by whoever happens to review the PR." }
-              , two: { title: "Built for agents", description: "The page generator, the typed Datastar constructors, and the policy gate exist so an agent gets a narrow, checkable path instead of a blank file and good intentions." }
+              , two: { title: "Built for agents", description: "The page generator, the typed Solid templates, and the policy gate exist so an agent gets a narrow, checkable path instead of a blank file and good intentions." }
               , three: { title: "Honest about scope", description: "GUARANTEES.md states exactly what's proven and what isn't. A claim with no check next to it doesn't ship." }
               , four: { title: "Bun-native, not Node-adjacent", description: "No compatibility shims. Bun's own primitives (Bun.serve, Bun.sql, Bun.password) are the FFI boundary itself, tamed and explicitly allowlisted." }
-              , five: { title: "Small surface, edges filed off", description: "Four pages, one Html type, one Datastar module. Depth comes from what each piece proves, not from how many pieces exist." }
+              , five: { title: "Small surface, edges filed off", description: "Four pages, one rendered tree, one route table. Depth comes from what each piece proves, not from how many pieces exist." }
               , six: { title: "Built in the open", description: "ADRs, conventions, and eval prompts are part of the repository, not tribal knowledge. Anyone, human or agent, can reconstruct why a decision was made." }
               }
           }
@@ -260,7 +280,7 @@ en =
       , lead: "If it compiles and CI is green, production doesn't crash. That's not a claim of zero runtime errors in the absolute (this stack still touches effects, FFI boundaries, and a JavaScript runtime), but every clause below is backed by a real, run-it-yourself check, not a promise."
       , cards:
           { one: { title: "No unsafe code paths", description: "Force-unwrapping a Maybe, casting past the type system, and any unapproved FFI module all fail the build in src/. Every handler failure is a typed value too: a missed case is a compile error, not a runtime surprise.", buttonLabel: "View the policy gate" }
-          , two: { title: "Locked-down browser surface", description: "The Html type has no general-purpose unescaped-HTML constructor, security headers and a nonce-based CSP with no unsafe-inline are asserted on every response, and browser interactivity comes from closed PureScript types, with no hand-written onclick strings.", buttonLabel: "View the source" }
+          , two: { title: "Locked-down browser surface", description: "There is no unescaped-HTML constructor: the one unescaped prop is banned in src/ and fails make gate, so a template cannot punch through the escaping boundary. Security headers and a nonce-based CSP with no unsafe-eval, no strict-dynamic and no unsafe-inline are asserted on every response, and browser interactivity comes from typed signals, with no hand-written onclick strings.", buttonLabel: "View the source" }
           , three: { title: "Proven on every push", description: "Form decoding never throws for any input, a filled honeypot always means a silent success, and make gate, make test, Venom, and Playwright all run in GitHub Actions on every push, not a claim checked once.", buttonLabel: "View the CI config" }
           }
       }
@@ -273,8 +293,8 @@ en =
       , items:
           [ { title: "Getting started", description: "Clone the repository, run `make dev`, and have a working page in minutes, written up as a real walkthrough, not just this paragraph." }
           , { title: "Page architectures", description: "When a page should be static versus data-backed, and what the template layer actually gives you." }
-          , { title: "Conventions", description: "Datastar contracts, forms, and the chrome checklist: the rules `make gate` already enforces, explained instead of just checked." }
-          , { title: "Architecture decisions", description: "The ADR index: why Bun instead of Node, why the Html type has no escape hatch, why the CSP is pinned instead of configurable." }
+          , { title: "Conventions", description: "Template contracts, forms, and the chrome checklist: the rules `make gate` already enforces, explained instead of just checked." }
+          , { title: "Architecture decisions", description: "The ADR index: why Bun instead of Node, why the view layer has no unescaped-HTML escape hatch, why navigation is a document request, why the CSP is pinned instead of configurable." }
           , { title: "Guarantees, explained", description: "The reasoning behind each guarantee on the previous page, and how to verify it yourself." }
           , { title: "Contributing", description: "How to open an issue, propose an ADR, and where the test suite expects new coverage." }
           ]
@@ -300,16 +320,22 @@ en =
       , closeLabel: "Close"
       , authorLabel: "Author"
       , publishedLabel: "Published"
+      , langPt: "Portuguese"
+      , langEn: "English"
+      , langFr: "French"
+      , disclaimer: "A production-grade PureScript framework on Bun."
       }
   }
 
 fr :: Dictionary
 fr =
   { nav:
-      { home: "Accueil"
+      { brand: "Pohjola"
+      , home: "Accueil"
       , about: "À propos"
       , guarantees: "Garanties"
       , docs: "Docs (bientôt)"
+      , contact: "Contact"
       }
   , hero:
       { eyebrow: "PureScript sur Bun"
@@ -325,7 +351,7 @@ fr =
       , serviceCopy: \sid -> case sid of
           ServiceId "service-1" ->
             { title: "Sécurité de typage PureScript"
-            , description: "Filtrage total par motif, aucun null, un type Html protégé contre le XSS. Une route non gérée par votre code est une erreur de compilation, pas un incident à 3h du matin."
+            , description: "Filtrage total par motif, aucun null, et un échappement à une seule frontière : celle des valeurs de Solid, avec la propriété HTML non échappée interdite dans src/. Une route non gérée par votre code est une erreur de compilation, pas un incident à 3h du matin."
             , actionLabel: "Voir les garanties"
             }
           ServiceId "service-2" ->
@@ -334,8 +360,8 @@ fr =
             , actionLabel: "En savoir plus"
             }
           ServiceId "service-3" ->
-            { title: "Coutures Datastar typées"
-            , description: "L'interactivité côté client provient de types PureScript fermés, jamais de scripts écrits à la main. Impossible de glisser un onclick brut au-delà du contrôle de politique."
+            { title: "Rendu Solid, sans routeur"
+            , description: "Les pages sont des vues Solid typées, rendues en chaîne sur le serveur et hydratées depuis le même arbre. La navigation reste une requête de document, préchauffée par les Speculation Rules plutôt que par un routeur client."
             , actionLabel: "En savoir plus"
             }
           _ -> { title: "", description: "", actionLabel: "" }
@@ -358,6 +384,7 @@ fr =
       , resources: "Ressources"
       , github: "Code source"
       , issues: "Suivi des bugs"
+      , inquiryTitle: "Nous écrire"
       , copyright: "© 2026 Pohjola Framework. Logiciel open source."
       }
   , about:
@@ -373,10 +400,10 @@ fr =
           , intro: "Six choix qui façonnent chaque décision de ce dépôt."
           , items:
               { one: { title: "Le compilateur plutôt que le relecteur", description: "Un cas manquant, une chaîne non échappée, un import interdit, intercepté par `spago build` et `make gate`, pas par qui relit la PR ce jour-là." }
-              , two: { title: "Pensé pour les agents", description: "Le générateur de pages, les constructeurs Datastar typés et le contrôle de politique existent pour offrir à un agent un chemin étroit et vérifiable plutôt qu'un fichier vide et de bonnes intentions." }
+              , two: { title: "Pensé pour les agents", description: "Le générateur de pages, les gabarits Solid typés et le contrôle de politique existent pour offrir à un agent un chemin étroit et vérifiable plutôt qu'un fichier vide et de bonnes intentions." }
               , three: { title: "Honnête sur son périmètre", description: "GUARANTEES.md indique précisément ce qui est prouvé et ce qui ne l'est pas. Une promesse sans contrôle en face n'est pas livrée." }
               , four: { title: "Natif Bun, pas adjacent à Node", description: "Aucune couche de compatibilité. Les primitives de Bun (Bun.serve, Bun.sql, Bun.password) sont la frontière FFI elle-même, maîtrisée et listée explicitement." }
-              , five: { title: "Surface réduite, arêtes limées", description: "Quatre pages, un seul type Html, un seul module Datastar. La profondeur vient de ce que chaque pièce prouve, pas de leur nombre." }
+              , five: { title: "Surface réduite, arêtes limées", description: "Quatre pages, un seul arbre rendu, une seule table de routes. La profondeur vient de ce que chaque pièce prouve, pas de leur nombre." }
               , six: { title: "Construit à ciel ouvert", description: "ADRs, conventions et prompts d'évaluation font partie du dépôt, pas d'un savoir informel. Chacun, humain ou agent, peut reconstituer pourquoi une décision a été prise." }
               }
           }
@@ -387,7 +414,7 @@ fr =
       , lead: "Si ça compile et que la CI est verte, la production ne plante pas. Ce n'est pas une promesse de zéro erreur d'exécution dans l'absolu (cette stack touche encore des effets, des frontières FFI et un runtime JavaScript), mais chaque clause ci-dessous s'appuie sur un contrôle réel, que vous pouvez lancer vous-même, pas sur une simple promesse."
       , cards:
           { one: { title: "Aucun chemin de code non sûr", description: "Forcer le déballage d'un Maybe, un cast qui contourne le système de types, ou tout module FFI non approuvé font échouer la compilation dans src/. Chaque échec de handler est aussi une valeur typée: un cas oublié est une erreur de compilation, pas une surprise à l'exécution.", buttonLabel: "Voir le contrôle de politique" }
-          , two: { title: "Surface navigateur verrouillée", description: "Le type Html n'a aucun constructeur HTML non échappé à usage général, les en-têtes de sécurité et une CSP à nonce sans unsafe-inline sont vérifiés sur chaque réponse, et l'interactivité du navigateur vient de types PureScript fermés, sans aucun onclick écrit à la main.", buttonLabel: "Voir le code source" }
+          , two: { title: "Surface navigateur verrouillée", description: "Aucun constructeur HTML non échappé : l'unique propriété non échappée est interdite dans src/ et échoue à make gate, donc un template ne peut pas percer la frontière d'échappement. Les en-têtes de sécurité et une CSP à nonce sans unsafe-eval, sans strict-dynamic et sans unsafe-inline sont vérifiés sur chaque réponse, et l'interactivité du navigateur vient de signaux typés, sans aucun onclick écrit à la main.", buttonLabel: "Voir le code source" }
           , three: { title: "Prouvé à chaque push", description: "Le décodage des formulaires ne lève jamais d'exception, un honeypot rempli signifie toujours un succès silencieux, et make gate, make test, Venom et Playwright tournent tous dans GitHub Actions à chaque push, pas une promesse vérifiée une fois.", buttonLabel: "Voir la config CI" }
           }
       }
@@ -400,8 +427,8 @@ fr =
       , items:
           [ { title: "Premiers pas", description: "Clonez le dépôt, lancez `make dev`, et obtenez une page fonctionnelle en quelques minutes, présenté comme un vrai guide, pas juste ce paragraphe." }
           , { title: "Architectures de page", description: "Quand choisir une page statique plutôt qu'une page adossée à des données, et ce que la couche de gabarits offre réellement." }
-          , { title: "Conventions", description: "Contrats Datastar, formulaires, checklist de l'habillage: les règles que `make gate` impose déjà, expliquées plutôt que simplement vérifiées." }
-          , { title: "Décisions d'architecture", description: "L'index des ADRs : pourquoi Bun plutôt que Node, pourquoi le type Html n'a pas d'échappatoire, pourquoi la CSP est figée plutôt que configurable." }
+          , { title: "Conventions", description: "Contrats de gabarits, formulaires, checklist de l'habillage: les règles que `make gate` impose déjà, expliquées plutôt que simplement vérifiées." }
+          , { title: "Décisions d'architecture", description: "L'index des ADRs : pourquoi Bun plutôt que Node, pourquoi la couche de vue n'a pas d'échappatoire HTML non échappée, pourquoi la navigation est une requête de document, pourquoi la CSP est figée plutôt que configurable." }
           , { title: "Les garanties expliquées", description: "Le raisonnement derrière chaque garantie de la page précédente, et comment le vérifier vous-même." }
           , { title: "Contribuer", description: "Comment ouvrir une issue, proposer un ADR, et où la suite de tests attend une nouvelle couverture." }
           ]
@@ -427,16 +454,22 @@ fr =
       , closeLabel: "Fermer"
       , authorLabel: "Auteur"
       , publishedLabel: "Publié"
+      , langPt: "Portugais"
+      , langEn: "Anglais"
+      , langFr: "Français"
+      , disclaimer: "Un framework PureScript de qualité production sur Bun."
       }
   }
 
 pt :: Dictionary
 pt =
   { nav:
-      { home: "Início"
+      { brand: "Pohjola"
+      , home: "Início"
       , about: "Sobre"
       , guarantees: "Garantias"
       , docs: "Docs (em breve)"
+      , contact: "Contato"
       }
   , hero:
       { eyebrow: "PureScript no Bun"
@@ -452,7 +485,7 @@ pt =
       , serviceCopy: \sid -> case sid of
           ServiceId "service-1" ->
             { title: "Segurança de tipos PureScript"
-            , description: "Correspondência de padrões total, sem nulls, um tipo Html protegido contra XSS. Uma rota que o seu código não trata é um erro de compilação, não um incidente às 3 da manhã."
+            , description: "Correspondência de padrões total, sem nulls, e escaping numa única fronteira: a das valores do Solid, com a prop HTML não escapada proibida em src/. Uma rota que o seu código não trata é um erro de compilação, não um incidente às 3 da manhã."
             , actionLabel: "Ver as garantias"
             }
           ServiceId "service-2" ->
@@ -461,8 +494,8 @@ pt =
             , actionLabel: "Saiba mais"
             }
           ServiceId "service-3" ->
-            { title: "Costuras Datastar tipadas"
-            , description: "A interatividade do lado do cliente vem de tipos PureScript fechados, nunca de scripts escritos à mão. Não há forma de passar um onclick em bruto pelo portão de política."
+            { title: "Renderização Solid, sem router"
+            , description: "As páginas são vistas Solid tipadas, renderizadas para string no servidor e hidratadas a partir da mesma árvore. A navegação continua a ser um pedido de documento, pré-aquecido por Speculation Rules em vez de um router cliente."
             , actionLabel: "Saiba mais"
             }
           _ -> { title: "", description: "", actionLabel: "" }
@@ -485,6 +518,7 @@ pt =
       , resources: "Recursos"
       , github: "Código-fonte"
       , issues: "Rastreador de bugs"
+      , inquiryTitle: "Fale conosco"
       , copyright: "© 2026 Pohjola Framework. Software open source."
       }
   , about:
@@ -500,10 +534,10 @@ pt =
           , intro: "Seis escolhas que moldam cada decisão neste repositório."
           , items:
               { one: { title: "O compilador em vez do revisor", description: "Um caso em falta, uma string não escapada, um import proibido, apanhados pelo `spago build` e `make gate`, não por quem revê o PR nesse dia." }
-              , two: { title: "Pensado para agentes", description: "O gerador de páginas, os construtores Datastar tipados e o portão de política existem para dar a um agente um caminho estreito e verificável, em vez de um ficheiro vazio e boas intenções." }
+              , two: { title: "Pensado para agentes", description: "O gerador de páginas, os modelos Solid tipados e o portão de política existem para dar a um agente um caminho estreito e verificável, em vez de um ficheiro vazio e boas intenções." }
               , three: { title: "Honesto quanto ao alcance", description: "O GUARANTEES.md diz exatamente o que está provado e o que não está. Uma promessa sem uma verificação ao lado não é publicada." }
               , four: { title: "Nativo do Bun, não um substituto do Node", description: "Sem camadas de compatibilidade. As primitivas do Bun (Bun.serve, Bun.sql, Bun.password) são a própria fronteira FFI, controlada e listada explicitamente." }
-              , five: { title: "Superfície pequena, arestas limadas", description: "Quatro páginas, um único tipo Html, um único módulo Datastar. A profundidade vem do que cada peça prova, não de quantas existem." }
+              , five: { title: "Superfície pequena, arestas limadas", description: "Quatro páginas, uma única árvore renderizada, uma única tabela de rotas. A profundidade vem do que cada peça prova, não de quantas existem." }
               , six: { title: "Construído a céu aberto", description: "ADRs, convenções e prompts de avaliação fazem parte do repositório, não são conhecimento informal. Qualquer pessoa, humana ou agente, pode reconstruir porque é que uma decisão foi tomada." }
               }
           }
@@ -514,7 +548,7 @@ pt =
       , lead: "Se compila e o CI está verde, a produção não cai. Não é uma promessa de zero erros de execução no absoluto (esta stack ainda toca em efeitos, fronteiras FFI e um runtime JavaScript), mas cada cláusula abaixo assenta numa verificação real, que pode correr você mesmo, não numa simples promessa."
       , cards:
           { one: { title: "Nenhum caminho de código inseguro", description: "Forçar o desembrulho de um Maybe, um cast que contorna o sistema de tipos, ou qualquer módulo FFI não aprovado fazem falhar a compilação em src/. Cada falha de handler também é um valor tipado: um caso esquecido é um erro de compilação, não uma surpresa em produção.", buttonLabel: "Ver o portão de política" }
-          , two: { title: "Superfície do navegador fechada", description: "O tipo Html não tem nenhum construtor HTML não escapado de uso geral, cabeçalhos de segurança e uma CSP com nonce sem unsafe-inline são verificados em cada resposta, e a interatividade do navegador vem de tipos PureScript fechados, sem nenhum onclick escrito à mão.", buttonLabel: "Ver o código-fonte" }
+          , two: { title: "Superfície do navegador fechada", description: "Não existe construtor HTML não escapado: a única prop não escapada está proibida em src/ e falha no make gate, por isso um template não consegue furar a fronteira de escaping. Cabeçalhos de segurança e uma CSP com nonce sem unsafe-eval, sem strict-dynamic e sem unsafe-inline são verificados em cada resposta, e a interatividade do navegador vem de sinais tipados, sem nenhum onclick escrito à mão.", buttonLabel: "Ver o código-fonte" }
           , three: { title: "Provado a cada push", description: "A descodificação de formulários nunca gera exceções, um honeypot preenchido significa sempre sucesso silencioso, e make gate, make test, Venom e Playwright correm todos no GitHub Actions a cada push, não é uma promessa verificada uma vez.", buttonLabel: "Ver a config de CI" }
           }
       }
@@ -527,8 +561,8 @@ pt =
       , items:
           [ { title: "Primeiros passos", description: "Clone o repositório, execute `make dev`, e tenha uma página a funcionar em minutos, escrito como um guia real, não apenas este parágrafo." }
           , { title: "Arquiteturas de página", description: "Quando usar uma página estática em vez de uma apoiada em dados, e o que a camada de modelos realmente oferece." }
-          , { title: "Convenções", description: "Contratos Datastar, formulários, a checklist do chrome: as regras que o `make gate` já impõe, explicadas em vez de apenas verificadas." }
-          , { title: "Decisões de arquitetura", description: "O índice de ADRs: porque Bun em vez de Node, porque o tipo Html não tem escape, porque a CSP é fixa em vez de configurável." }
+          , { title: "Convenções", description: "Contratos de modelos, formulários, a checklist do chrome: as regras que o `make gate` já impõe, explicadas em vez de apenas verificadas." }
+          , { title: "Decisões de arquitetura", description: "O índice de ADRs: porque Bun em vez de Node, porque a camada de vista não tem escape de HTML não escapado, porque a navegação é um pedido de documento, porque a CSP é fixa em vez de configurável." }
           , { title: "As garantias, explicadas", description: "O raciocínio por trás de cada garantia da página anterior, e como a verificar você mesmo." }
           , { title: "Contribuir", description: "Como abrir uma issue, propor um ADR, e onde a suite de testes espera nova cobertura." }
           ]
@@ -554,6 +588,10 @@ pt =
       , closeLabel: "Fechar"
       , authorLabel: "Autor"
       , publishedLabel: "Publicado"
+      , langPt: "Português"
+      , langEn: "Inglês"
+      , langFr: "Francês"
+      , disclaimer: "Um framework PureScript de nível de produção sobre Bun."
       }
   }
 

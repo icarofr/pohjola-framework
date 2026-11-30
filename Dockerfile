@@ -1,6 +1,8 @@
 # =============================================================================
 # Pohjola — SSR server (PureScript + Bun.serve + Bun)
-# MPA architecture: Html ADT renders to String, Alpine.js for interactivity
+# MPA architecture: every document is rendered and hydrated by purs-solid
+# (ADR-017), navigated as a document request, prefetched by head-level
+# Speculation Rules (ADR-021).
 # =============================================================================
 
 # ---------------------------------------------------------------------------

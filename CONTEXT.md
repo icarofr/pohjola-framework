@@ -1,6 +1,6 @@
 # Pohjola
 
-PureScript 0.15.16 + Bun SSR multi-page app. Alpine AJAX swaps the SiteShell drawer's `#content` region for same-origin navigation; there is no custom browser JavaScript beyond the pinned inline scripts.
+PureScript 0.15.16 + Bun SSR **multi-page app**. `purs-solid` renders each document on the server and the browser hydrates that same tree (`App.Browser.Entry`). A click is an ordinary document request; a nonced Speculation Rules block in the head starts the next request on hover intent (ADR-021). One hand-written browser script exists — the bundled `client.js` — and it is compiled from PureScript.
 
 ## Language
 
@@ -9,7 +9,7 @@ A route-rendering unit under `src/App/Features/<Name>/`, either static (`Page.pu
 _Avoid_: Module, page component
 
 **Page**:
-A feature's static entry point (`Page.purs`, `staticPage`) that assembles a `PageTemplate` from dictionary copy and hands it to `App.Ui.Templates.Render.renderPage`.
+A feature's static entry point (`Page.purs`, `render`) that assembles a `PageTemplate` from dictionary copy and hands it to `App.Ui.Templates.Render.renderPage`.
 _Avoid_: Controller, handler
 
 **View**:
@@ -29,31 +29,46 @@ The closed algebra of page shapes a feature may render: `Landing | Editorial | H
 _Avoid_: Layout, page type
 
 **Route**:
-A constructor of the `Route` ADT (currently `Home | About | Guarantees | Docs`) with one bidirectional codec per language — `print` and `parse` share the same codec, so a route missing from either language's URL space is a compile error, not a routing bug.
+A constructor of the `Route` ADT (currently `Home | About | Guarantees | Docs`) with one bidirectional codec per language — `print` and `parse` share the same codec, so a route missing from either language's URL space is a compile error, not a routing bug. `routeFacts` is the one place a route declares its title, description, sitemap membership and staticness.
 _Avoid_: Path, URL
 
+**App.Page**:
+The route → view seam, and deliberately **two** total matches over `Route`:
+- `renderRoute :: Route -> Lang -> Html` — pure, and the tree the browser hydrates.
+- `pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)` — the effectful half the server calls; static routes are `pure (Right (view lang))`.
+A route with one arm and not the other does not compile, so "server renders it, client cannot hydrate it" is unrepresentable.
+_Avoid_: Router, dispatcher — there is no client router
+
+**RenderCtx**:
+`{ status :: Maybe FormStatus }` — request-level chrome state handed to `pageRenderer`. It carries document-level facts; it never becomes a positional argument on a feature view.
+_Avoid_: Props, page state
+
+**Hydration**:
+`Solid.Web.hydrate` adopting the server's `<body>` in the browser, yielding `hydration-ok`. It works because both sides render the *same* shell from the same root, so hydration keys line up. A mismatch is a bug caught by `e2e/navigation.spec.js`, not a styling detail.
+_Avoid_: Re-render, mount — hydration adopts nodes rather than creating them
+
 **Chrome**:
-The site-wide UI outside a feature's own content — nav, drawer, footer, close/menu labels — rendered by `App.Ui.Templates.SiteShell` and neighboring modules rather than by any feature. Chrome labels are meant to come from `Data.I18n`'s dictionary, not be hardcoded, but that rule is only mechanically enforced for feature views (see Content firewall).
-_Avoid_: Layout chrome, shell (ambiguous with the `SiteShell` module itself)
+The site-wide UI outside a feature's own content — nav, drawer, footer, close/menu labels — rendered by `App.Layout.Shell` rather than by any feature. Chrome labels come from `Data.I18n`'s dictionary, not hardcoded.
+_Avoid_: Layout chrome, shell (ambiguous with the `Shell` module itself)
 
 **DocumentChrome**:
-How a document delivers CSS and whether live-reload is on. Production inlines CSS and omits live-reload; `make dev` links the stylesheet file and emits the live-reload HeadScript.
+How a document delivers CSS and whether live-reload is on. Production inlines the sheet and omits live-reload; `make dev` links the stylesheet file and emits the live-reload script.
 _Avoid_: Chrome (that's nav/drawer/footer), theme
 
+**Prefetch warmth**:
+The perceptual property that makes an MPA feel instant: the next document request is already in flight because a nonced Speculation Rules block fired on hover. It is *not* a router, and it never changes the link markup.
+_Avoid_: SPA navigation, soft navigation
+
 **Content firewall**:
-`Policy.Contract`'s compile-time scan (part of `make gate`) that rejects hardcoded English-looking string literals (`text "..."`) in feature code and shared templates, forcing copy through `Data.I18n`. Glob: `src/App/Features/*/{Page,View}.purs` and `src/App/Ui/Templates/*.purs`.
+`Policy.Contract`'s compile-time scan (part of `make gate`) that rejects hardcoded English-looking string literals in feature code and shared templates, forcing copy through `Data.I18n`. Glob: `src/App/Features/*/{Page,View}.purs` and `src/App/Ui/Templates/*.purs`.
 _Avoid_: Copy gate, i18n gate — the firewall is one check among several `make gate` runs
 
-**Statusful** (fragment or page):
-A response carrying a `FormStatus` — a form submission's success/error result — rather than plain navigation. Statusful responses get `Cache-Control: no-store`; non-statusful ones get a short private cache. Both full pages and AJAX fragments share this policy via the `htmlOk` helper.
+**Statusful** (page):
+A response carrying a `FormStatus` — a form submission's success/error result — rather than plain navigation. It is statusful whenever the request has a `?status=` query (`App.Main.hasStatusQuery`), and that check is what picks `Cache-Control: no-store` over `private, max-age=10`: a cached banner would be served to the next visitor. A form's *result* is still a document; there is no patch response to cache separately.
 _Avoid_: Stateful — different meaning; this is about response cache policy, not application state
 
-**Fragment**:
-The `#content`-only HTML Alpine AJAX swaps in for same-origin navigation, as opposed to a full page (document, head, and chrome) served on direct navigation or reload.
-_Avoid_: Partial, island — island names the not-yet-implemented ADR-010 browser-island runtime
-
 **Gate**:
-`make gate` — the structural policy scan (`Test.Gate` against `Policy.Contract` and `Policy.Law`): banned unsafe imports, the FFI allowlist, the content firewall, the closed template set, the feature-view contract, and catalog sync for every `Law`. Distinct from `make test` (behavioral specs) and `make check` (the full local verification ladder).
+`make gate` — the structural policy scan (`Test.Gate` against `Policy.Contract` and `Policy.Law`): banned unsafe imports (including `innerHTML`), the FFI allowlist, the two untyped-surface allowlists (`script` elements in `App.Layout.Head` only, `Solid.DOM.element` in three modules), the content firewall, the closed template set, the feature-view contract, and catalog sync for every `Law`. Distinct from `make test` (behavioral specs) and `make check` (the full local verification ladder).
 _Avoid_: Lint, policy check — several checks exist; "gate" names this specific structural one
 
 **Law**:

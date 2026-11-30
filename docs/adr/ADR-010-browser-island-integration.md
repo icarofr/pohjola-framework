@@ -1,12 +1,18 @@
 # ADR-010: Browser-island integration for browser-heavy features (proposal)
 
-**Status:** Proposed — **not accepted**. Do not implement. Do not treat this document as a feature recipe.
+**Status:** Withdrawn by ADR-017 — **never implemented**. Kept as history.
 **Date:** 2026-08-11
 
-> This is a discussion draft, not an accepted architectural decision. It does
-> not authorize implementation, does not amend ADR-000/001/003, and does not
-> change the current Alpine-only browser policy. Until this proposal is
-> accepted or superseded, the existing accepted ADRs remain authoritative.
+> ADR-017 replaced the premise this document argues from: the app no longer
+> patches a server-rendered `String` tree, so there is no boundary for an island
+> to sit inside. Every document is one `purs-solid` tree that renders to a
+> string on the server and hydrates in the browser. The "island" option was
+> measured and rejected on the way there (ADR-017 §"The island option").
+>
+> Nothing below was ever implemented, and nothing should be. The proposal is
+> kept because it records the reasoning that ADR-017 answers, and because
+> `docs/adr/README.md` and other documents still link to it. The original text
+> refers to Alpine and `App.Html`, both of which are also retired.
 
 ## Context
 

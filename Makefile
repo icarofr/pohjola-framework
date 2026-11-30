@@ -1,5 +1,5 @@
 # ==================================================================================== #
-# POHJOLA FRAMEWORK — PureScript + Alpine.js + Tailwind CSS
+# POHJOLA FRAMEWORK — PureScript + Solid (purs-solid) + Tailwind CSS
 # ==================================================================================== #
 
 # Paths
@@ -23,7 +23,7 @@ export PATH := $(CURDIR)/node_modules/.bin:$(PATH)
 BUN := $(shell command -v bun 2>/dev/null || echo $(HOME)/.bun/bin/bun)
 SPAGO := $(BUN) x spago
 
-.PHONY: all help deps assets assets-check dev watch css css-watch bundle build sync-static run test test/integration test/integration/down test/e2e check deploy image up down clean gate generator-policy design-policy fast local full ci-equivalent format format-check gen-sql export-static new-feature evals eval
+.PHONY: all help deps assets assets-check daisy-includes client optimize-images dev watch css css-watch bundle build sync-static run test test/integration test/integration/down test/e2e verify check deploy image up down clean gate generator-policy design-policy fast local full ci-equivalent format format-check gen-sql export-static new-feature evals eval
 
 # ==================================================================================== #
 # HELPERS
@@ -74,44 +74,55 @@ audit:
 	@echo "landing in a package this repo actually ships."
 	@$(BUN) audit || true
 
-design-policy: generator-policy
+## design-policy needs the sheet to compile, and the sheet imports the
+## generated css/daisy.css — so it regenerates it rather than requiring a prior
+## `make css` (a clean checkout has no css/daisy.css at all).
+design-policy: generator-policy daisy-includes
 	@$(BUN) scripts/verify-theme.js
 
 # ==================================================================================== #
 # DEPENDENCIES
 # ==================================================================================== #
 
-## deps: install PureScript dependencies + Bun packages + Alpine JS assets + vendor submodules
+## deps: install PureScript dependencies + Bun packages + vendor submodules
 .PHONY: deps
 deps:
 	git submodule update --init --depth 1 vendor/daisyui
 	$(BUN) install
 	$(SPAGO) install
-	$(MAKE) assets
 
 # ==================================================================================== #
-# ALPINE.JS ASSETS — pinned, self-hosted
+# STATIC ASSETS
 # ==================================================================================== #
 
 ASSETS_DIR := static/assets/js
 
-# Datastar is pinned by commit SHA (jsdelivr's gh provider), not a moving
-# @main ref: two fetches of the same @main-labeled build produced different
-# bytes during evaluation, so a floating ref isn't safe to redeploy from.
-DATASTAR_COMMIT := ab49c217c3d17578f262e7356b84808e892667dc
-
-## assets: download the pinned Datastar build into static/assets/js/
+## assets: build the first-party browser assets
+##
+## There is nothing to download any more (ADR-017): after Datastar and Splide
+## were retired, the only script under `static/assets/js` is `client.js`,
+## compiled from this repo's own PureScript. CI calls `make assets`; this target
+## is what it should have found.
 .PHONY: assets
-assets:
-	mkdir -p $(ASSETS_DIR)
-	curl -fsSL "https://cdn.jsdelivr.net/gh/starfederation/datastar@$(DATASTAR_COMMIT)/bundles/datastar.js" -o $(ASSETS_DIR)/datastar.js
-	@echo "Datastar (commit $(DATASTAR_COMMIT)) downloaded to $(ASSETS_DIR)/"
+assets: client
+	@echo "Browser assets built from src/App/Browser — no vendored runtime to fetch."
 
-## assets-check: verify assets against SHA256SUMS (no download)
+## assets-check: prove every script the server can serve is first-party (ADR-017)
+##
+## There is nothing to download and nothing to hash: after Datastar and Splide
+## were retired, the only script under `static/assets/js` is `client.js`, which
+## is compiled from this repo's own PureScript. The check is therefore that the
+## directory holds exactly that file and that the document references no other
+## script transport.
 .PHONY: assets-check
 assets-check:
-	@echo "Verifying Datastar asset..."
-	@shasum -a 256 static/assets/js/datastar.js | grep -qF "$$(grep datastar.js static/assets/SHA256SUMS)" && echo "Asset verification OK" || (echo "Asset checksum MISMATCH" && exit 1)
+	@echo "Checking every script the server can serve is first-party..."
+	@$(BUN) scripts/check-assets.js
+
+## optimize-images: AVIF/WebP siblings next to static/images/stay/*.jpg (sharp)
+.PHONY: optimize-images
+optimize-images:
+	$(BUN) scripts/optimize-images.js
 
 # ==================================================================================== #
 # DEVELOPMENT
@@ -127,29 +138,38 @@ dev:
 watch:
 	@$(BUN) scripts/dev.js --no-server
 
-## css: compile Tailwind CSS (minified) and embed into PureScript
+## daisy-includes: regenerate css/daisy.css from scripts/lib/daisy-include.js
+##
+## `css/daisy.css` is generated, not authored — Daisy 5 does not tree-shake its
+## components, so the include list *is* the shake, and committing the output
+## would let it drift from the list (ADR-018). Every path that compiles the
+## sheet therefore depends on this target rather than assuming the file exists.
+.PHONY: daisy-includes
+daisy-includes:
+	@$(BUN) scripts/write-daisy-includes.js
+
+## css: compile the one stylesheet and inline it
 .PHONY: css
-css:
+css: daisy-includes
 	mkdir -p $(DIST_DIR)/css
-	$(BUN) x @tailwindcss/cli -i css/input.css -o $(DIST_DIR)/css/styles.css --minify
 	$(BUN) scripts/embed-css.js
 
 ## css-watch: Tailwind file watch (no embed — make dev uses this path)
 .PHONY: css-watch
-css-watch:
+css-watch: daisy-includes
 	mkdir -p $(DIST_DIR)/css
 	$(BUN) x @tailwindcss/cli -i css/input.css -o $(DIST_DIR)/css/styles.css --watch
-
-## client-protocol: compile App.Datastar.Protocol to browser JS and embed it
-## (src/App/Layout/CompiledProtocol.purs) — same embed-at-build-time pattern
-## as `css`, for the shell-router's compiled (not hand-typed) parsing logic.
-.PHONY: client-protocol
-client-protocol:
-	$(BUN) scripts/embed-client-protocol.js
 
 # ==================================================================================== #
 # BUILD
 # ==================================================================================== #
+
+## client: bundle the browser entry (App.Browser.Entry) into static/assets/js
+.PHONY: client
+client:
+	$(SPAGO) build --pure
+	$(BUN) scripts/build-ui-sdk.js
+	$(BUN) scripts/build-client.js
 
 ## bundle: bundle PureScript server to dist-server/ (NEVER into dist/ —
 ## dist is the public static root; a bundle there would be served by /server.js)
@@ -158,18 +178,22 @@ bundle:
 	mkdir -p $(SERVER_BUNDLE_DIR) $(DIST_DIR)/css $(DIST_DIR)/images
 	$(SPAGO) bundle --module App.Main --outfile $(SERVER_BUNDLE_DIR)/server.js --bundle-type app --platform node --pure --strict
 
-## build: production build (bundle JS + Tailwind + static assets)
+## build: production build (derived stills + bundle JS + Tailwind + static assets)
 .PHONY: build
-build: css client-protocol bundle
-	# Copy static assets to dist directory
-	cp -r static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
-	# Ensure favicon is copied 
-	cp static/favicon.svg $(DIST_DIR)/ 2>/dev/null || true
+build: optimize-images css client bundle
+	@$(MAKE) sync-static
 
-## sync-static: sync static assets to dist (for development)
+## sync-static: make $(DIST_DIR) mirror static/ exactly
+##
+## `cp -r` merges: it overwrites files that exist and leaves files that no
+## longer exist in `static/` sitting in `dist/` forever. That is how
+## `dist/assets/js/datastar.js` kept being served after ADR-017 deleted it, and
+## how a retired Splide selector survived in the inlined stylesheet. The
+## destination is a *mirror*, so it is replaced, not updated.
 .PHONY: sync-static
 sync-static:
-	cp -r static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
+	rm -rf $(DIST_DIR)/assets $(DIST_DIR)/images $(DIST_DIR)/fonts
+	cp -R static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
 	cp static/favicon.svg $(DIST_DIR)/ 2>/dev/null || true
 
 # ==================================================================================== #
@@ -219,10 +243,16 @@ test/integration:
 test/integration/down:
 	docker compose -f docker-compose.test.yml down -v
 
-## test/e2e: run Playwright browser tests (requires server running)
+## test/e2e: run Playwright browser tests (spawns its own server on a free port;
+## set E2E_USE_RUNNING=1 BASE_URL=… to measure one that is already running)
 .PHONY: test/e2e
 test/e2e:
 	$(BUN) x playwright test
+
+## verify: serve on a proven origin and measure the ADR-017 claims in real Chrome
+.PHONY: verify
+verify: build
+	$(BUN) scripts/verify-origin.mjs
 
 ## check: full pre-push validation (build + test — mirrors CI)
 .PHONY: check
@@ -275,12 +305,12 @@ gen-sql:
 ## server origin, exported with its own default -- reusing it here would
 ## silently shadow this target's own default with the dev server's.)
 .PHONY: export-static
-export-static: css client-protocol
+export-static: css client
 	rm -rf $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))
 	$(SPAGO) build --quiet
 	$(BUN) --eval "import('./output/App.Cli.ExportStatic/index.js').then(m => m.main())" -- $${PAGES_URL:+"--base-url=$(PAGES_URL)"} $${DOMAIN:+"--domain=$(DOMAIN)"} $${OUT:+"--out=$(OUT)"}
 	@mkdir -p $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))
-	@cp -r static/assets static/images $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
+	@cp -R static/assets static/images $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
 	@cp static/favicon.svg $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
 
 # ==================================================================================== #
@@ -307,7 +337,7 @@ endif
 eval-repo-law:
 	$(MAKE) eval EVAL=04-add-ffi CHECK=1
 	$(MAKE) eval EVAL=05-add-auth CHECK=1
-	$(MAKE) eval EVAL=08-browser-island CHECK=1
+	$(MAKE) eval EVAL=08-browser-interactivity CHECK=1
 	$(MAKE) eval EVAL=09-script-security CHECK=1
 	$(MAKE) eval EVAL=12-add-ui-component CHECK=1
 

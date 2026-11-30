@@ -84,16 +84,19 @@ Do **not** add to `App.Ui.purs` barrel unless multiple templates need re-export 
 
 ## 4. Chrome-only patterns
 
-These DaisyUI patterns live in `App.Ui.Templates.SiteShell` only:
+These DaisyUI patterns live in `App.Layout.Shell` only (a Solid component, not
+a `PageTemplate`):
 
 | Pattern | DaisyUI | Location |
 |---|---|---|
 | Drawer + overlay | `drawer`, `drawer-overlay` | `renderDrawerSide` |
 | Navbar | `navbar` | `renderHeader` |
-| Theme dropdown | `dropdown` | `renderThemeDropdown` |
-| Mobile menu | `menu` (active state: `text-primary font-semibold`, not `menu-active` — see `chrome-checklist.md`) | `renderDrawerSide` |
+| Theme dropdown | `dropdown` on a `<details>` | `themeMenu` |
+| Language dropdown | `dropdown` on a `<details>` | `langMenu` |
+| Mobile menu | `menu` (active state: `border-b border-primary`, not `menu-active` — see `chrome-checklist.md`) | `renderDrawerSide` |
 
-Use `navLink` + `navLinkClasses` for route links — see chrome checklist.
+Use `navEntries` + `navTextLink` + `activeNavClass` for route links — see the
+chrome checklist.
 
 ## 5. Coverage map
 

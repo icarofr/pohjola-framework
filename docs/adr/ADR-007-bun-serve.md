@@ -3,14 +3,34 @@
 **Status:** Accepted
 **Date:** 2026-08
 
+## ADR-017 amendment (2026-11-30) — what of this ADR still binds
+
+`Bun.serve` is unchanged; two mechanisms described below are not:
+
+| Below | Now |
+|---|---|
+| Buffered SSR with an optional streaming path | **Buffered only.** `Response.body` is a `String`, `streamResponseImpl` is deleted, and there is no fragment to interleave (see ADR-017, ADR-021) |
+| `?_frag=1`, `x-alpine-request`, and the fragment `Vary` | **Gone.** Every response is a whole document, so there is no partial-vs-full branch to detect |
+| `spaLink`'s `@mouseenter="fetch(…)"` hover prefetch | **One nonced Speculation Rules block** in the head (`App.Layout.Prefetch`, ADR-021); no link carries prefetch state |
+| Experimental streaming as "opt-in" | Removed rather than disabled: the type no longer has the variant |
+
+What still binds: the tamed `App.ServerBun` boundary, `routes: { dir }` static
+serving, `Bun.file`/`ETag`, the `App.FetchBun` decision (native `fetch`, not
+`Affjax.Node`), and `renderJsonLd` for JSON-LD. The prefetch-related history
+below is kept because it is the record of why link-level prefetch failed; the
+replacement is not another link-level mechanism, it is ADR-021's document-level
+one.
+
 ## Context
 
 The project originally decided to use the `node:http` API surface (implemented by Bun) to maintain portability and avoid the drift of maintaining two backend implementations. This decision was correct at the time: it provided a stable, well-understood interface while allowing us to run on Bun.
 
 However, several factors changed:
 1. **Bun 100% Commitment**: The project has committed fully to the Bun runtime, removing the need for Node.js portability.
-2. **SSR response modes**: Buffered SSR is the current default response contract. `Bun.serve` also provides native `ReadableStream` support; streaming remains disabled experimental opt-in, not a default.
-3. **Prefetching & Caching**: The `Vary` header approach for fragments proved fragile. Moving to `?_frag=1` URL-based fragments gives fragments their own cache key, independent of `Vary`.
+2. **SSR response modes**: Buffered SSR is the response contract. *(Amended by ADR-017: `Bun.serve` still provides native `ReadableStream` support, but this tree no longer has a streaming response path — the variant was deleted, not left disabled.)*
+3. **Prefetching & Caching**: The `Vary` header approach for fragments proved
+   fragile; `?_frag=1` later replaced it. *(Amended by ADR-017: both are
+   historical — there are no fragment responses any more.)*
 
    *Amended:* this originally also claimed `?_frag=1` "enables reliable browser-native prefetching". It does not, and cannot with the current `spaLink` design — see "Fragment prefetching (amended)" under Consequences.
 4. **Elysia Patterns**: Study of Elysia.js revealed idiomatic Bun patterns (e.g., `server.reload()`, zero-copy static serving) that are inaccessible via `node:http`.
@@ -21,7 +41,7 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
 
 ### Key Implementation Details:
 - **Tamed FFI**: All `Bun.serve` interactions are isolated in `App.ServerBun`. The FFI is thin (~100 lines), allowlisted in the Makefile, and documented.
-- **SSR**: Responses are buffered by default. The experimental streaming path is opt-in and disabled by default. The data layer uses Bun's native `fetch` (`App.FetchBun`) instead of `Affjax.Node` — `Affjax.Node`'s `node:http` compat layer hangs in forked fibers on Bun.
+- **SSR**: Every response is buffered — one complete document string, no streaming variant (ADR-017). The data layer uses Bun's native `fetch` (`App.FetchBun`) instead of `Affjax.Node` — `Affjax.Node`'s `node:http` compat layer hangs in forked fibers on Bun.
 - **Fragment Detection**: A request is a fragment request when **either** `?_frag=1` is present **or** the `x-alpine-request` header is — `App.Main.isFragmentRequest` is a boolean OR. (Amended: this originally read "avoiding the `Vary` header bug". W6 added `Vary: x-alpine-request` to every HTML response including the streamed one, so fragment detection no longer avoids `Vary` — it complements it. `?_frag=1` still earns its place as a header-free way to request a fragment.)
 - **Type-Safe Prefetching** (Amended 2026-09-14: `prefetchFor`/`renderPrefetch`
   removed. They fired a `<link rel="prefetch">` unconditionally at page load,
@@ -42,7 +62,7 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
 ## Consequences
 
 ### Gains:
-- **Performance**: Buffered SSR is the predictable default; opt-in streaming can improve TTFB when explicitly enabled. Static serving uses Bun's `routes: { dir }`.
+- **Performance**: Buffered SSR is the only mode. Speed comes from small documents, `Cache-Control`, and Speculation Rules prefetch (ADR-021) rather than incremental flushing. Static serving uses Bun's `routes: { dir }`.
 - **UX**: Perceived instant page loads via hover-prefetching and View Transitions.
 - **SEO**: Better structured data via JSON-LD.
 - **Simplicity**: A cleaner boundary between PureScript and the Bun runtime.

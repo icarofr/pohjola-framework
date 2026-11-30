@@ -2,7 +2,9 @@
 module Test.Policy.Scan
   ( containsBanned
   , containsForeignImport
-  , containsRawDatastar
+  , containsRetiredTransport
+  , containsScriptElement
+  , containsUntypedElement
   , containsRawWord
   , containsSubstring
   , featureOfModule
@@ -21,9 +23,10 @@ module Test.Policy.Scan
   , findForbiddenInFiles
   , findForeignImportsOutsideAllowlist
   , findHardcodedTextInFiles
-  , findRawDatastarOutsideDatastar
+  , findRetiredTransportInSrc
   , findRawInSrc
   , findScriptsOutsideAllowlist
+  , findUntypedElementsOutsideAllowlist
   , findTextToneViolations
   , pursFilesUnder
   , withoutPolicyExclusions
@@ -83,31 +86,28 @@ containsBanned :: Array String -> String -> Boolean
 containsBanned patterns str =
   any (\b -> containsSubstring b str) patterns
 
--- | Datastar's actual reactive-attribute vocabulary only (data-signals,
--- | data-show, data-on:, data-bind, data-class, data-text) — NOT a blanket
--- | "data-" ban, since Pohjola already legitimately uses plain data-*
--- | attributes for its own purposes (data-theme, data-form-status,
--- | data-page-title, data-template, ...) that have nothing to do with
--- | Datastar.
-containsRawDatastar :: String -> Boolean
-containsRawDatastar str =
-  let
-    banned =
-      [ "attr \"data-signals"
-      , "attr \"data-show"
-      , "attr \"data-on:"
-      , "attr \"data-bind"
-      , "attr \"data-class"
-      , "attr \"data-text"
-      , "attr (\"data-signals"
-      , "attr (\"data-show"
-      , "attr (\"data-on:"
-      , "attr (\"data-bind"
-      , "attr (\"data-class"
-      , "attr (\"data-text"
-      ]
-  in
-    any (\b -> containsSubstring b str) banned
+-- | The Datastar surface that ADR-017 deleted: its attribute constructors, its
+-- | request header, and the module names. Any occurrence means the retirement
+-- | is incomplete, so the gate fails rather than silently carrying both models.
+-- |
+-- | Deliberately NOT a blanket "datastar" ban: `src/` may legitimately explain
+-- | the history in a comment. The matchers below are the concrete shapes a
+-- | resurrected seam has to take — an attribute builder, the header literal, or
+-- | the module reference — so a comment saying "Datastar was retired" passes and
+-- | `import App.Datastar` does not.
+containsRetiredTransport :: String -> Boolean
+containsRetiredTransport str =
+  any (\b -> containsSubstring b str) banned
+  where
+  banned =
+    [ "App.Datastar"
+    , "dsShellRouterScript"
+    , "datastar-request"
+    , "datastar-patch-elements"
+    , "data-signals"
+    , "data-on:"
+    , "\"datastar\""
+    ]
 
 containsForeignImport :: String -> Boolean
 containsForeignImport str =
@@ -145,6 +145,13 @@ findForeignImportsOutsideAllowlist allowlist root = do
         Left _ -> Nothing
   pure (mapMaybe identity results)
 
+-- | A `<script>` element is constructible two ways: the ported `App.Html`
+-- | string-tag builder (`el "script"`) and `purs-solid`'s untyped constructor
+-- | (`Solid.DOM.element "script"`, usually imported as `D.element` or
+-- | unqualified). Both are scanned: before ADR-017 only the first existed, so a
+-- | template could have opened a script tag through the second without the gate
+-- | noticing, and the allowlist's whole point is that every inline script body
+-- | comes from `App.Layout.Head` with this repo's nonce.
 findScriptsOutsideAllowlist :: Array String -> String -> Aff (Array String)
 findScriptsOutsideAllowlist allowlist root = do
   files <- liftEffect $ pursFilesUnder root
@@ -153,20 +160,63 @@ findScriptsOutsideAllowlist allowlist root = do
     else do
       content <- readTextFile file
       pure case content of
-        Right c -> if containsSubstring "el \"script\"" c then Just file else Nothing
+        Right c ->
+          if containsScriptElement c then Just file else Nothing
         Left _ -> Nothing
   pure (mapMaybe identity results)
 
-findRawDatastarOutsideDatastar :: String -> Aff (Array String)
-findRawDatastarOutsideDatastar root = do
+-- | `Solid.DOM.element` reaches any tag and any attribute name unchecked, so
+-- | it is an untyped hole in an otherwise typed tree. It is allowlisted rather
+-- | than banned because the typed wrappers have to be built out of it somewhere
+-- | (SVG paths, `details`' open state, the head's script emitter). The claim
+-- | this backs is a count, not a prohibition: "the untyped surface is these
+-- | three modules", which is checkable and stops growing quietly.
+findUntypedElementsOutsideAllowlist :: Array String -> String -> Aff (Array String)
+findUntypedElementsOutsideAllowlist allowlist root = do
   files <- liftEffect $ pursFilesUnder root
   results <- for files \file -> do
-    if file == "src/App/Datastar.purs" then pure Nothing
+    if any (_ == file) allowlist then pure Nothing
     else do
       content <- readTextFile file
       pure case content of
-        Right c -> if containsRawDatastar c then Just file else Nothing
+        Right c -> if containsUntypedElement c then Just file else Nothing
         Left _ -> Nothing
+  pure (mapMaybe identity results)
+
+-- | Matches `element "tag"`, `element "tag" 0`, and `D.element "tag"`, but not
+-- | an identifier that merely ends in `element` (`createElement`, a record
+-- | field named `element`). The distinguishing byte is the space before the
+-- | quote, so require one.
+containsUntypedElement :: String -> Boolean
+containsUntypedElement c =
+  any (\needle -> containsSubstring needle c)
+    [ "element \""
+    , "element  \""
+    ]
+
+containsScriptElement :: String -> Boolean
+containsScriptElement c =
+  any (\needle -> containsSubstring needle c)
+    [ "el \"script\""
+    , "element \"script\""
+    ]
+
+-- | The retired hypermedia transport (ADR-017). Datastar is deleted, so the
+-- | check is no longer "only construct these attributes in one module" — it is
+-- | "the seam has not come back", which is a different and stronger claim:
+-- | any mention at all in `src/` is either a stale call site or a
+-- | half-finished revert, and both should fail loudly rather than compile.
+-- |
+-- | `docs/` and `README.md` are deliberately not scanned: they *should* name
+-- | Datastar when explaining why it is gone.
+findRetiredTransportInSrc :: String -> Aff (Array String)
+findRetiredTransportInSrc root = do
+  files <- liftEffect $ pursFilesUnder root
+  results <- for files \file -> do
+    content <- readTextFile file
+    pure case content of
+      Right c -> if containsRetiredTransport c then Just file else Nothing
+      Left _ -> Nothing
   pure (mapMaybe identity results)
 
 findEnvReadsOutsideAllowlist :: Array String -> String -> Aff (Array String)

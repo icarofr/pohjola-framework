@@ -28,7 +28,7 @@ function assertIncludesAny(haystack, needles, label) {
   }
 }
 
-async function runFixture(cwd, name, type, slug) {
+async function runFixture(cwd, name, type, slug, { chrome = false } = {}) {
   const lower = name.toLowerCase();
   run(
     [
@@ -40,12 +40,13 @@ async function runFixture(cwd, name, type, slug) {
       `--slug-fr=${slug}`,
       `--slug-pt=${slug}`,
       "--wire",
+      ...(chrome ? ["--chrome"] : []),
     ],
     { cwd },
   );
 
   const route = await readText(join(cwd, "src/Data/Route.purs"));
-  const main = await readText(join(cwd, "src/App/Main.purs"));
+  const pageWiring = await readText(join(cwd, "src/App/Page.purs"));
   const i18n = await readText(join(cwd, "src/Data/I18n.purs"));
   const head = await readText(join(cwd, "src/App/Layout/Head.purs"));
 
@@ -53,7 +54,7 @@ async function runFixture(cwd, name, type, slug) {
     `| ${name}`,
     `${name} -> "${name}"`,
     `"${name}": "${slug}"`,
-    `${name} -> { isStatic: `,
+    `${name} ->\n    { isStatic: `,
   ]) {
     assertIncludes(route, marker, `Route insertion (${name})`);
   }
@@ -65,23 +66,21 @@ async function runFixture(cwd, name, type, slug) {
     process.exit(1);
   }
 
-  // routeMeta's isStatic drives handleRoute/fragmentHtml (both blanket
-  // if/else, no per-route case) as well as staticRoutes — one place to get
-  // right instead of three. Clone-from-live may carry other fields from the
-  // last arm, so do not bake `inSitemap: true` into the needle.
+  // routeFacts' isStatic drives handleRoute (blanket, no per-route case) as
+  // well as staticRoutes and sitemap inclusion — one place to get it right.
+  // The arm is multi-line since routeMeta/title/description converged into one
+  // record, so the needle matches whitespace rather than a brace on one line.
   const expectedIsStatic = type === "data" ? "false" : "true";
-  if (!new RegExp(`${name} -> \\{[^}]*isStatic: ${expectedIsStatic}`).test(route)) {
+  if (!new RegExp(`${name} ->\\s*\\{[^}]*isStatic: ${expectedIsStatic}`).test(route)) {
     console.error(`Missing Route isStatic (${name}): expected isStatic: ${expectedIsStatic}`);
     process.exit(1);
   }
 
-  assertIncludesAny(
-    route,
-    [`${name} -> d.nav.${lower}`, `${name} -> (dict lang).nav.${lower}`],
-    `Route title (${name})`,
-  );
-  assertIncludes(main, `${name} ->`, `Main insertion (${name})`);
-  assertIncludes(main, `${name}.`, `Main renderer (${name})`);
+  // The title is a field of the `routeFacts` arm, so the needle is the record
+  // field rather than a standalone `routeTitle` arm.
+  assertIncludes(route, `(dict lang).nav.${lower}`, `RouteFacts title (${name})`);
+  assertIncludes(pageWiring, `${name} ->`, `App.Page insertion (${name})`);
+  assertIncludes(pageWiring, `${name}.`, `App.Page renderer (${name})`);
   assertIncludes(i18n, `${lower} :: String`, `I18n type (${name})`);
   assertIncludes(i18n, `${lower}: "${name}"`, `I18n English (${name})`);
 
@@ -93,11 +92,14 @@ async function runFixture(cwd, name, type, slug) {
   }
 
   assertIncludes(i18n, `  , ${lower}:`, `I18n dictionary (${name})`);
-  assertIncludesAny(
-    head,
-    [`${name} -> d.seo.${lower}Description`, `${name} -> d.${lower}.body`],
-    `Head insertion (${name})`,
+  // The description is a `routeFacts` field now; only the JSON-LD shape still
+  // lives in Head, and both are total matches that have to grow an arm.
+  assertIncludes(
+    route,
+    `description: \\lang -> (dict lang).seo.${lower}Description`,
+    `RouteFacts description (${name})`,
   );
+  assertIncludes(head, `${name} -> []`, `Structured-data insertion (${name})`);
 
   const view = await readText(join(cwd, `src/App/Features/${name}/View.purs`));
   assertIncludes(view, "App.Ui.Templates.Render", `View Templates.Render (${name})`);
@@ -108,11 +110,42 @@ async function runFixture(cwd, name, type, slug) {
     console.error(`Slots must live in View.purs, not Page.purs (${name})`);
     process.exit(1);
   }
+
+  // A view is a pure function of language; only a Page may be effectful.
+  // Document chrome (including the form-status banner) belongs to
+  // `App.Layout.Page`, so no view takes `FormStatus` on either kind of route.
+  assertIncludes(view, "Lang -> Html", `View returns Html (${name})`);
+  if (view.includes("FormStatus")) {
+    console.error(`View must not take FormStatus (${name})`);
+    process.exit(1);
+  }
+
+  // A page's uniform shape is `Aff (Either AppError Html)`: the dispatch
+  // (`App.Page.pageRenderer`) keeps one arm per route, so a static route
+  // resolves immediately rather than having its own synchronous signature.
+  assertIncludes(page, "Aff (Either AppError Html)", `Page is effectful (${name})`);
+
+  // `--chrome` wires the route into `App.Layout.Shell`'s single `navEntries`
+  // list plus one `Labels` field. That list feeds the desktop navbar, the
+  // mobile drawer and the footer, so all three surfaces are proven here by
+  // one insertion — the retired transport needed three separate ones and
+  // could advertise a route from the footer while missing it in the navbar.
+  if (chrome) {
+    const shell = await readText(join(cwd, "src/App/Layout/Shell.purs"));
+    assertIncludes(shell, `${lower}Label :: String`, `Shell Labels type (${name})`);
+    assertIncludes(shell, `${lower}Label: d.nav.${lower}`, `Shell Labels value (${name})`);
+    assertIncludes(
+      shell,
+      `{ route: ${name}, label: labels.${lower}Label }`,
+      `Shell navEntries (${name})`,
+    );
+  }
 }
 
 async function runCopy(copy) {
   await runFixture(copy, "FixtureStatic", "static", "fixture-static");
   await runFixture(copy, "FixtureData", "data", "fixture-data");
+  await runFixture(copy, "FixtureChrome", "static", "fixture-chrome", { chrome: true });
   run(["bun", "x", "spago", "build", "--pure", "--strict"], { cwd: copy });
 }
 
@@ -128,9 +161,10 @@ try {
 
   for (const wired of [
     "src/Data/Route.purs",
-    "src/App/Main.purs",
+    "src/App/Page.purs",
     "src/Data/I18n.purs",
     "src/App/Layout/Head.purs",
+    "src/App/Layout/Shell.purs",
   ]) {
     const a = await readText(join(tmp, wired));
     const b = await readText(join(tmpSecond, wired));
@@ -140,7 +174,7 @@ try {
     }
   }
 
-  for (const feature of ["FixtureStatic", "FixtureData"]) {
+  for (const feature of ["FixtureStatic", "FixtureData", "FixtureChrome"]) {
     const featurePath = join("src/App/Features", feature);
     const aDir = join(tmp, featurePath);
     const bDir = join(tmpSecond, featurePath);

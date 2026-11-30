@@ -1,6 +1,18 @@
-@import "tailwindcss";
+/* One framework sheet. `source(none)` plus an explicit scan: the generated
+   style module holds this CSS as a string, and scanning it would re-emit every
+   class stored there. */
+@import "tailwindcss" source(none);
+@source "../src/**/*.purs";
+@source not "../src/App/Layout/Styles.purs";
 
-@plugin "daisyui";
+/* Daisy components the templates use. css/daisy.css is generated from
+   scripts/lib/daisy-include.js. The default plugin also emits calendar,
+   tooltip, tab, and the rest, which is why the include list exists. */
+@import "./daisy.css";
+
+/* Two themes, both authored here: the light Pohjola palette is the default and
+   the dark one is what `data-theme="pohjola-dark"` selects. The pre-paint theme
+   script (`App.Theme.themeInitScript`) writes that attribute. */
 @plugin "daisyui/theme" {
   name: "pohjola";
   default: true;
@@ -38,8 +50,14 @@
   --color-base-content: #fafafa;
 }
 
-[x-cloak] {
-  display: none !important;
+@layer components {
+  /* Daisy footer-title is 60% mute; column titles need full contrast. */
+  .footer-title {
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 1;
+  }
 }
 
 /* PageSpeed: keep drawer motion on compositor-friendly properties. */
@@ -57,7 +75,14 @@
   }
 }
 
-/* Daisy footer-title is 60% mute; column titles need Ink contrast. */
-.footer-title {
-  opacity: 1;
+/* An open drawer is focusable immediately.
+   DaisyUI's `.drawer-side` is `visibility: hidden` with a 100ms transition
+   delay, so the panel is unhittable for a beat after it opens. That is fine for
+   a mouse, which is already moving, and wrong for a keyboard: the shell moves
+   focus into the panel on open, and a `focus()` on a `visibility: hidden`
+   element is a no-op — focus falls back to `<body>`. Dropping the delay on the
+   open state keeps the fade for closing, where nothing is waiting on it. */
+.drawer-toggle:checked ~ .drawer-side {
+  transition-delay: 0s;
+  visibility: visible;
 }

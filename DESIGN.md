@@ -140,7 +140,7 @@ No soft blurry drop-shadows. Depth is created through **hairline border rings, c
 - Level 0 (Canvas): `#FAFAFA` (Dark: `#09090B`)
 - Level 1 (Card): `#FFFFFF` with `border border-zinc-200 dark:border-zinc-800` (Dark: `#121215`)
 - Level 2 (Dock / Terminal): `#18181B` with `border border-zinc-700` — the
-  site's own navbar and footer (`App.Ui.Templates.SiteShell`). One value,
+  site's own navbar and footer (`App.Layout.Shell`). One value,
   no dark variant: Level 2 stays this color regardless of the page's own
   light/dark theme, the way a persistent dock stays put under whatever
   content sits above it.

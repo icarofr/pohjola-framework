@@ -1,7 +1,8 @@
+import { createServer } from "node:net";
 import { expect, test } from "bun:test";
 import { PORT_START, listenFree, resolvePort } from "./pick-port.js";
 
-test("listenFree matches Bun.serve dual-stack, not IPv4-only", async () => {
+test("listenFree sees a dual-stack (wildcard) Bun listener", async () => {
   const blocker = Bun.serve({
     port: 3098,
     fetch() {
@@ -13,6 +14,45 @@ test("listenFree matches Bun.serve dual-stack, not IPv4-only", async () => {
   } finally {
     blocker.stop(true);
   }
+});
+
+// Under Node — which is where Playwright loads `playwright.config.js`, and
+// therefore where this check runs during `make test/e2e` — the earlier
+// `Bun.serve` probe threw `ReferenceError`, the catch read that as "in use",
+// and every port looked busy. The probe is runtime-agnostic now; these four
+// listeners are the shapes a squatter can take on this platform.
+test("listenFree sees an IPv4 loopback-only listener", async () => {
+  const blocker = createServer(() => {});
+  await new Promise((r) => blocker.listen(3097, "127.0.0.1", r));
+  try {
+    expect(await listenFree(3097)).toBe(false);
+  } finally {
+    await new Promise((r) => blocker.close(r));
+  }
+});
+
+test("listenFree sees an IPv6 loopback-only listener", async () => {
+  const blocker = createServer(() => {});
+  await new Promise((r) => blocker.listen(3096, "::1", r));
+  try {
+    expect(await listenFree(3096)).toBe(false);
+  } finally {
+    await new Promise((r) => blocker.close(r));
+  }
+});
+
+test("listenFree sees an IPv4 wildcard-only listener", async () => {
+  const blocker = createServer(() => {});
+  await new Promise((r) => blocker.listen(3095, "0.0.0.0", r));
+  try {
+    expect(await listenFree(3095)).toBe(false);
+  } finally {
+    await new Promise((r) => blocker.close(r));
+  }
+});
+
+test("listenFree reports a genuinely free port as free", async () => {
+  expect(await listenFree(3094)).toBe(true);
 });
 
 test("explicit PORT wins when free", async () => {

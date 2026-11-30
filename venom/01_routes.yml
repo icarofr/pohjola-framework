@@ -115,7 +115,7 @@ testcases:
     assertions:
     - result.statuscode ShouldEqual 405
 
-- name: GET /en with datastar-request returns a patch
+- name: GET /en ignores the retired datastar-request header and answers a document
   steps:
   - type: http
     method: GET
@@ -123,6 +123,7 @@ testcases:
     headers: { datastar-request: "true" }
     assertions:
     - result.statuscode ShouldEqual 200
-    - 'result.body ShouldContainSubstring "event: datastar-patch-elements"'
-    - result.body ShouldContainSubstring "data-page-title"
-    - result.body ShouldNotContainSubstring "<!DOCTYPE"
+    - result.body ShouldContainSubstring "<!DOCTYPE"
+    - result.body ShouldContainSubstring "_hk="
+    - result.body ShouldContainSubstring 'type="speculationrules"'
+    - 'result.body ShouldNotContainSubstring "datastar-patch-elements"'

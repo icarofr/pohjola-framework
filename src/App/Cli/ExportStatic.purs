@@ -2,26 +2,20 @@
 -- | route, in every language, to a plain HTML file for hosting with no
 -- | server at all (GitHub Pages, any plain file host).
 -- |
--- | This is not a JS-less export: Datastar and the shell-router script stay
--- | in the markup unchanged. A click still fires `@get`, and a static host
--- | can't answer that any differently than a direct navigation to the same
--- | path — it serves the identical prerendered file either way. That is
--- | fine: Datastar's client already handles a plain `text/html` response to
--- | an action by treating the whole document as an "outer" elements patch
--- | and morphing `<html>`/`<head>`/`<body>` against it wholesale (verified
--- | against the vendored `datastar.js` — the `text/html` branch of its
--- | fetch handler feeds the entire body through the same path a
--- | `datastar-patch-elements` fragment takes, and outer-mode patching
--- | matches top-level `<html>`/`<head>`/`<body>` tags to their real DOM
--- | node). So the click-morphs-instead-of-reloading feel keeps working
--- | without any live server cooperation. Browser back/forward shares this:
--- | the hand-rolled shell-router's popstate handler
--- | (`App.Layout.Scripts.dsShellRouterScript`) checks the response's
--- | `Content-Type` to tell a static host's `text/html` document apart from
--- | the live server's `text/event-stream` patch, then pulls `#content` out
--- | of whichever shape it got -- the same signal Datastar's own client uses
--- | for forward clicks -- so history traversal morphs here too, not just
--- | real navigations.
+-- | This is a JS-enabled export: the hydrated client bundle and the nonced
+-- | Speculation Rules block are in the markup unchanged, so a visitor gets the
+-- | same document the live server would send, only prerendered.
+-- |
+-- | Because navigation is a document request (ADR-021), there is nothing to
+-- | degrade: a click asks the host for the next prerendered file, which is
+-- | exactly what a file host is good at. No event stream, no patch protocol,
+-- | no client router to keep alive without a server behind it.
+-- |
+-- | Known, accepted gap: prefetch warmth degrades. The live server's
+-- | `private, max-age=10` is what lets a hover-prefetched document be reused
+-- | by the click that follows it; a static host decides its own cache headers,
+-- | so the rules still fire (harmless) but the reuse window is the host's, not
+-- | ours. See `App.Layout.Prefetch` for the mechanism this leans on.
 -- |
 -- | Known, accepted gap: `robots.txt` loses the live server's `no-store`
 -- | safety latch (`App.Server.okTextRobots` — an operator-facing emergency
@@ -31,22 +25,15 @@
 -- | A static host was never going to offer a dynamic no-store response, so
 -- | this is named rather than worked around.
 -- |
--- | Known, accepted gap: `App.Datastar.dsPrefetch`'s hover/touch prefetch
--- | exists to warm a cache entry the click's own fetch can reuse, but that
--- | payoff depends on the live server's `private, max-age=180` + ETag
--- | (`App.Server.patchCacheControl`) — a static host has no such
--- | cooperation, so the prefetch still fires here (harmless) but warms
--- | nothing the click goes on to reuse. See `dsPrefetch`'s own doc for the
--- | live-server-only contract this degrades from.
--- |
 -- | Known, accepted gap: the CSP nonce is generated once per export run
 -- | and baked identically into every file, not freshly per request the way
 -- | the live server's is. A shared nonce across a whole static site is a
 -- | real reduction from the live server's per-request guarantee, but is
 -- | the only nonce a build-time export can produce at all — there is no
--- | request to generate one against. `App.Html`'s escaping remains the
--- | primary XSS defense either way (see ADR-000); this CSP is
--- | defense-in-depth on top of it, same as the live server.
+-- | request to generate one against. Solid's value-boundary escaping — the
+-- | unescaped-HTML prop is banned in `src/` — remains the primary XSS defense
+-- | either way (see ADR-001, ADR-017); this CSP is defense-in-depth on top of
+-- | it, same as the live server.
 -- |
 -- | Load-bearing constraint: every internal link (`Data.Route.routeUrl`) is
 -- | root-relative (`/en/about`), because the live server is always mounted
@@ -65,8 +52,8 @@ import Prelude
 import App.Bun (randomBase64, writeTextFile, getArgs)
 import App.Config (Config)
 import App.Html (Html, attr, el, href, text)
-import App.Layout.Page (renderDocumentExtraHead, renderShell)
-import App.Main (pageRenderer)
+import App.Layout.Page (renderDocumentExtraHead)
+import App.Page (pageRenderer)
 import App.Server (cspWithNonce)
 import App.Sitemap (renderRobots, renderSitemap)
 import Data.Array (uncons)
@@ -146,13 +133,14 @@ routeFilePath outDir lang route = outDir <> routeUrl lang route <> "/index.html"
 
 exportPage :: String -> String -> String -> Lang -> Route -> Aff Unit
 exportPage baseUrl outDir nonce lang route = do
-  result <- pageRenderer stubConfig route lang Nothing
+  result <- pageRenderer stubConfig { status: Nothing } route lang
   case result of
     Left err ->
       liftEffect $ Console.error ("✘ " <> routeUrl lang route <> ": " <> show err)
-    Right html ->
-      writeOrLog (routeFilePath outDir lang route)
+    Right html -> do
+      document <- liftEffect
         (renderDocumentExtraHead (cspMetaTag nonce) baseUrl nonce lang route html)
+      writeOrLog (routeFilePath outDir lang route) document
 
 -- | Client-side redirect to the default language's home page -- `Route`
 -- | has no notion of a bare "/", so there is no rendered page to serve
@@ -164,16 +152,11 @@ exportPage baseUrl outDir nonce lang route = do
 -- | skeleton: this used to bypass every document-shell seam entirely,
 -- | which is exactly why it was the one exported page with no `lang`
 -- | attribute and no CSP meta tag at all.
-rootRedirectHtml :: String -> String -> String
-rootRedirectHtml baseUrl nonce =
-  renderShell defaultLang nonce headContent bodyContent
+rootRedirectHtml :: String -> String -> Aff String
+rootRedirectHtml baseUrl nonce = do
+  liftEffect (renderDocumentExtraHead mempty baseUrl nonce defaultLang Home bodyContent)
   where
   target = routeUrl defaultLang Home
-  headContent =
-    el "meta" [ attr "charset" "UTF-8" ] []
-      <> el "meta" [ attr "http-equiv" "refresh", attr "content" ("0; url=" <> target) ] []
-      <> el "link" [ attr "rel" "canonical", href (baseUrl <> target) ] []
-      <> cspMetaTag nonce
   bodyContent =
     el "p" []
       [ text "Redirecting to "
@@ -196,7 +179,8 @@ runExportStatic = do
   for_ allLangs \lang ->
     for_ staticRoutes \route ->
       exportPage cli.baseUrl cli.outDir nonce lang route
-  writeOrLog (cli.outDir <> "/index.html") (rootRedirectHtml cli.baseUrl nonce)
+  redirect <- rootRedirectHtml cli.baseUrl nonce
+  writeOrLog (cli.outDir <> "/index.html") redirect
   writeOrLog (cli.outDir <> "/robots.txt") (renderRobots cli.baseUrl)
   writeOrLog (cli.outDir <> "/sitemap.xml") (renderSitemap cli.baseUrl)
   writeOrLog (cli.outDir <> "/.nojekyll") ""

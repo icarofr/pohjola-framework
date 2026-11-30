@@ -32,14 +32,18 @@ rejected).
 ## Security headers
 
 All Response constructors carry security headers, asserted by ContractSpec.
-`script-src` is **nonce-based**: `'nonce-<random>' 'self' 'unsafe-eval'
-'strict-dynamic'`. There is no `unsafe-inline` in `script-src` — the inline
-head scripts (`DarkModeInit`, and `DevLiveReload` only under `DocumentChrome`)
-and the JSON-LD block carry a per-request nonce instead (`style-src`
-does still allow `'unsafe-inline'`). `'unsafe-eval'` remains because Datastar
-evaluates attribute expressions via `new Function()`; see ADR-000
-for the threat-model argument. ContractSpec pins the exact CSP string —
-widening it fails a test that demands justification.
+`script-src` is **nonce-based and closed**: `'nonce-<random>' 'self'`. There is
+no `'unsafe-eval'`, no `'strict-dynamic'`, and no `'unsafe-inline'` in
+`script-src` — the inline head scripts (the pre-paint theme script, the `_$HY`
+hydration bootstrap, the Speculation Rules block, `DevLiveReload` only under
+`DocumentChrome`) each carry a per-request nonce instead. `style-src` does still
+allow `'unsafe-inline'`; that is a separate, narrower decision.
+
+`'unsafe-eval'` is gone because nothing evaluates a string as code anymore: the
+client is a compiled PureScript bundle, not a data-attribute interpreter
+(ADR-017). ContractSpec pins the exact CSP string, and `ServerBun.js`'s
+500-fallback CSP is pinned too — widening either fails a test that demands
+justification.
 
 There are **two** HTML cache policies, not one. An earlier version of this
 section claimed a single policy covering every nonce-bearing response, which
@@ -48,13 +52,11 @@ HTML, so the claim was false in exactly the case it was broadest about.
 
 | Responses | Policy | Constructor |
 |---|---|---|
-| Successful full pages, incl. streamed | `private, max-age=10` | `okWith`, `ok`, `streamResponse` (`htmlCacheControl`) |
-| Datastar SSE patches (success) | `private, max-age=180` + strong ETag (`wyhash` of event bytes); `If-None-Match` → 304 | `sseEventResponse` / `sseEventResponseMatching` (`patchCacheControl`) |
-| Datastar SSE patches (error) | `no-store` (still HTTP 200 — ADR-015) | `sseNoStoreEventResponse` |
-| Errors (4xx/5xx full documents) | `no-store` | `htmlErrorResponse`, `notFound`, `methodNotAllowed`, `internalError`, `tooManyRequests` (`errorCacheControl`) |
+| Successful full documents | `private, max-age=10` | `okWith`, `ok` (`htmlCacheControl`) |
+| Errors (4xx/5xx) | `no-store` | `htmlErrorResponse`, `notFound`, `methodNotAllowed`, `internalError`, `tooManyRequests` (`errorCacheControl`) |
 | Redirects | `RedirectKind` derives `public, max-age=3600` for 301/308 and `no-store` for 302/303/307 | `redirect`, `redirectVary` |
-| robots.txt | `no-store` | `okTextRobots` in `Main.purs` |
-| sitemap.xml | `public, max-age=86400` | `okTextPublic` in `Main.purs` |
+| robots.txt | `no-store` | `okTextRobots` in `App.Server`, routed by `App.Main` |
+| sitemap.xml | `public, max-age=86400` | `okTextPublic` in `App.Server`, routed by `App.Main` |
 | healthz | none — no nonce, genuinely public | `okText` |
 | Static files (Bun.serve routes + `Bun.file`) | `public, max-age=31536000, immutable` plus `CDN-Cache-Control` and `Cloudflare-CDN-Cache-Control` with the same value | `App.ServerBun.js` |
 | Static files (`fileResponse`, tests) | same three headers | `fileResponse` |
@@ -63,22 +65,25 @@ The `RedirectKind` type enforces the status/policy pairing. For 301/308,
 callers must still supply a request-independent location; that semantic property
 is not representable by an arbitrary `String`.
 
-`private` on full pages because each embeds a per-request CSP nonce and a
+`private` on full documents because each embeds a per-request CSP nonce and a
 shared cache would replay one visitor's nonce to everyone else; `max-age`
-because without a freshness lifetime the response is never reusable, which makes
-hover prefetch pure overhead. Both halves are pinned by the response contracts
-and `e2e/prefetch-cache.spec.js`. These lifetimes are seconds of HTTP freshness
-so hover, click, and popstate share one `?datastar={}` identity — not
-hx-boost's `historyCacheSize` (a count of sessionStorage HTML snapshots,
-default 10, no TTL). Do not copy that cache or retune 10/180 to match it.
+because without a freshness lifetime the response is never reusable, so a
+revisited document — or the hover-prefetched one the click is about to ask for —
+costs a full round trip every time. Both halves are pinned by the response
+contracts and `e2e/prefetch-cache.spec.js`.
 
-**Fragments share the policy for a different reason.** `renderFragment` emits no
-`<script>` tags and therefore carries no nonce at all — verified, a fragment
-response contains zero `nonce=` attributes. `private` there is a conservative
-default, not a requirement. The earlier wording ("every nonce-bearing HTML
-response") implied one justification covering both, which was false for half of
-`okWith`'s callers. ContractSpec now pins both facts — pages carry a nonce,
-fragments do not — so the justification cannot quietly stop matching the code.
+Ten seconds is a **reuse window**, not a staleness budget: it is long enough for
+a pointer to travel from a link to a click (ADR-021's
+`eagerness: "moderate"` prefetch) and short enough that a visitor who comes back
+a minute later gets a fresh document. It is not hx-boost's
+`historyCacheSize` — a count of sessionStorage snapshots with no TTL — and there
+is no reason to retune one to match the other.
+
+There is exactly **one** HTML representation per route now. The old split
+(full documents with a nonce, `#content`-only fragments without one, and a
+`Vary: datastar-request` header to keep caches from confusing them) went with
+the transport in ADR-017. A fragment response is no longer representable, so a
+cache cannot be handed one by mistake.
 
 The policy header is emitted **last** in `okWith` too. It previously came first
 and was overridable by a caller-supplied `Cache-Control`, which was the same
@@ -93,26 +98,28 @@ The policy header is emitted **last** in every constructor: the Bun bridge
 applies headers with `Headers.set` in iteration order, so a caller-supplied
 `Cache-Control` in `extraHeaders` cannot replace it.
 
-## Streaming & fragments
+## Responses: documents only
 
-- **Streaming**: Buffered SSR is the default. The `StreamBody` path is disabled
-  experimental opt-in; when enabled, a route using it sends the HTML shell
-  immediately via `ReadableStream`.
-  `controller.close()` is guaranteed via `try/finally` even on enqueue
-  failure. Status is always 200 (committed at shell time).
-- **Datastar patches**: the server detects a Datastar action via a single
-  signal — the `datastar-request` header (`isDatastarRequest`), sent
-  automatically by every `@get`/`@post` call. Unlike the Alpine-based
-  transport this superseded (ADR-011), there is no header-free query-param
-  fallback: Datastar's own protocol has no such convention, and replicating
-  one would be inventing behavior beyond what the library does. A header-free
-  patch request (curl, a non-Datastar client) is not currently supported —
-  send the `datastar-request: true` header, or request the full page. Patch
-  responses carry `Vary: datastar-request`. Patches never stream (small,
-  already fast).
-- **Static routes** (`Home`, `About`, `Guarantees`, `Docs`) use
-  `StringBody` — no streaming. A data-backed route (can 404) would use it
-  too; none currently exists in the tree.
+Every response body is a complete document: `Response.body` is a `String`, so
+there is no stream variant to reach for and no fragment to ask a handler for.
+A route that needs to be fast is fast because the document is small, and
+`Cache-Control` plus prefetch (ADR-021) do the rest.
+
+Navigation is a document request, so the request-side story is short:
+
+- `GET` for a route renders through `App.Page.pageRenderer` and answers
+  `okWith` with `htmlCacheControl`.
+- `HEAD` shares the `GET` handler; Bun strips the body.
+- An unknown path is `notFound` — a real 404 status with a real 404 document,
+  never a client-side fallback.
+- `POST` is `notFound` today. When a mutating route arrives it must be
+  origin-gated (`sameOriginOk` from `App.Server`, ADR-005) before it reads a
+  body; `make gate` fails a `Main` that reads a body and omits the gate.
+
+There is no request header that changes a response's *shape* anymore. The one
+remaining content-negotiation header is the language redirect's `Vary` (via
+`redirectVary`); it is about which language a visitor is sent to, not about
+swapping an HTML document for a patch.
 
 The data layer uses Bun's native `fetch` (`App.FetchBun`) — `Affjax.Node`'s
 `node:http` compat layer hangs in forked fibers on Bun.

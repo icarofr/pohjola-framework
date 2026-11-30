@@ -21,11 +21,12 @@ function syncStatic() {
   run([
     "bash",
     "-c",
-    `mkdir -p "${DIST_DIR}/css" && cp -r static/assets static/images "${DIST_DIR}/" 2>/dev/null || true && cp static/favicon.svg "${DIST_DIR}/" 2>/dev/null || true`,
+    `mkdir -p "${DIST_DIR}/css" && cp -r static/assets static/images static/fonts "${DIST_DIR}/" 2>/dev/null || true && cp static/favicon.svg "${DIST_DIR}/" 2>/dev/null || true`,
   ]);
 }
 
 function buildCss() {
+  run(["bun", "scripts/write-daisy-includes.js"]);
   run([
     "bun",
     "x",
@@ -43,14 +44,8 @@ function spagoBuild() {
   run(["bun", "spago", "build", "--pure", "--strict"]);
 }
 
-function buildClientProtocol() {
-  run(["bun", "scripts/embed-client-protocol.js"]);
-}
-
-function isGeneratedFile(filename) {
-  if (filename == null) return false;
-  const normalized = filename.replaceAll("\\", "/");
-  return normalized.endsWith("Layout/Styles.purs") || normalized.endsWith("Layout/CompiledProtocol.purs");
+function isGeneratedStyles(filename) {
+  return filename != null && filename.replaceAll("\\", "/").endsWith("Layout/Styles.purs");
 }
 
 async function main() {
@@ -68,8 +63,6 @@ async function main() {
   console.log("[pohjola] Building CSS (Tailwind + embed)…");
   buildCss();
   syncStatic();
-  console.log("[pohjola] Compiling client protocol…");
-  buildClientProtocol();
   console.log("[pohjola] Building PureScript…");
   spagoBuild();
 
@@ -138,14 +131,9 @@ async function main() {
 
   let psTimer;
   watch(SRC_DIR, { recursive: true }, (_event, filename) => {
-    if (!filename?.endsWith(".purs") || isGeneratedFile(filename)) return;
-    const touchesClientProtocol = filename.replaceAll("\\", "/").endsWith("Datastar/Protocol.purs");
+    if (!filename?.endsWith(".purs") || isGeneratedStyles(filename)) return;
     clearTimeout(psTimer);
     psTimer = setTimeout(() => {
-      if (touchesClientProtocol) {
-        console.log("[pohjola] App.Datastar.Protocol changed — recompiling client bundle…");
-        buildClientProtocol();
-      }
       console.log("[pohjola] PureScript changed — rebuilding…");
       spagoBuild();
     }, 100);

@@ -18,15 +18,20 @@ Maps `App.Ui` primitives to DaisyUI vendor docs. Feature views must not import t
 | `App.Ui.Divider` | [divider](vendor/daisyui/skills/daisyui/components/divider.md) | `src/App/Ui/Divider.purs` |
 | `App.Ui.EmptyState` | — | `src/App/Ui/EmptyState.purs` |
 | `App.Ui.Form` | [fieldset](vendor/daisyui/skills/daisyui/components/fieldset.md) | `src/App/Ui/Form.purs` |
+| `App.Ui.Picture` | — | `src/App/Ui/Picture.purs` |
 | `App.Ui.Prose` | — | `src/App/Ui/Prose.purs` |
+| `App.Ui.Sdk` | — | `src/App/Ui/Sdk.purs` |
 | `App.Ui.Stat` | [stat](vendor/daisyui/skills/daisyui/components/stat.md) | `src/App/Ui/Stat.purs` |
 | `App.Ui.TextTone` | — | `src/App/Ui/TextTone.purs` |
 
 ## Page templates
 
+Site chrome is **not** a template slot: it lives in `App.Layout.Shell`
+(`siteShell`), per ADR-017. Templates below are the page bodies a feature
+fills.
+
 | Module | Role |
 |---|---|
-| `App.Ui.Templates.SiteShell` | Site chrome (drawer, navbar, footer, theme) |
 | `App.Ui.Templates.Landing` | Marketing landing |
 | `App.Ui.Templates.Hub` | Card hub + optional breadcrumbs |
 | `App.Ui.Templates.Editorial` | Long-form static |
@@ -35,7 +40,7 @@ Maps `App.Ui` primitives to DaisyUI vendor docs. Feature views must not import t
 | `App.Ui.Templates.Schedule` | Fixture/match list |
 | `App.Ui.Templates.Form` | Form page (fieldset + submit) |
 
-## Chrome-only (SiteShell, not App.Ui primitives)
+## Chrome-only (`App.Layout.Shell`, not App.Ui primitives)
 
 - `drawer`
 - `navbar`

@@ -24,8 +24,8 @@ data Law
   | NoHungRequests
   | SecurityHeaders
   | PinnedCsp
-  | DatastarSeamScan
-  | DatastarClosedConstructors
+  | DocumentShape
+  | NoUnescapedHtml
   | HoneypotSemantics
   | FormDecodeTotal
   | RouteRoundTrip
@@ -50,8 +50,8 @@ allLaws =
   , NoHungRequests
   , SecurityHeaders
   , PinnedCsp
-  , DatastarSeamScan
-  , DatastarClosedConstructors
+  , DocumentShape
+  , NoUnescapedHtml
   , HoneypotSemantics
   , FormDecodeTotal
   , RouteRoundTrip
@@ -77,8 +77,8 @@ catalogNeedle = case _ of
   NoHungRequests -> "No hung requests"
   SecurityHeaders -> "Security headers on every response"
   PinnedCsp -> "CSP is the pinned nonce-based policy"
-  DatastarSeamScan -> "Datastar seams can't silently break"
-  DatastarClosedConstructors -> "Browser JS cannot be hand-written"
+  DocumentShape -> "The document shape hydration depends on can't silently break"
+  NoUnescapedHtml -> "No unescaped-HTML constructor"
   HoneypotSemantics -> "Honeypot semantics"
   FormDecodeTotal -> "Form decoding is total"
   RouteRoundTrip -> "Route round-trips"

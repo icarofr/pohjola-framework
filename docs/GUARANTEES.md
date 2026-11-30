@@ -14,20 +14,23 @@ check fails loudly — on every push, in CI.
 | 1 | No partial functions — `fromJust`, `Data.Maybe.Unsafe`, `Data.Array.Unsafe`, `Data.String.CodePoint.Unsafe` cannot appear in `src/` | `Policy.Contract` → `make gate` | `make gate` |
 | 2 | No `unsafeCoerce` / `unsafePerformEffect` / `unsafePartial` | `Policy.Contract` → `make gate` | `make gate` |
 | 3 | No unapproved FFI — `foreign import` in `src/` fails the build unless the module is allowlisted (default: none) | `Policy.Contract` (`ffiAllowlist`) → `make gate` | `make gate` |
-| 4 | No general-purpose unescaped HTML constructor — the `Html` ADT has no `raw`/`Raw` escape hatch; script/style and JSON-LD contexts are explicit | `make gate` + PolicySpec (filesystem scan) | `make gate`, `make test` |
+| 4 | No general-purpose unescaped HTML constructor — escaping happens once, at Solid's value boundary, and `innerHTML` is banned in `src/` so that boundary cannot be punctured from a template. Script and JSON-LD contexts are explicit, in `App.Layout.Head` only | `Policy.Contract` (`bannedSubstrings`) + `scriptAllowlist` → `make gate` | `make gate` |
 | 5 | Every handler failure is a typed value — `Aff (Either AppError a)` at every boundary | Compiler (types) + convention | `spago build` |
 | 6 | Exhaustive pattern matching — adding a route, i18n key, or error variant breaks the build until every site is updated | Compiler | `spago build` |
 | 7 | Dictionary completeness — every language in `allLangs` shares one record type; a missing key in any language is a compile error | Compiler | `spago build` |
 | 8 | Runtime exceptions (socket errors, JS failures) are contained at one boundary, logged, and answered with a 500 — never a process crash | `attempt` in `App.Server` + `makeFetch` try/catch in `App.ServerBun` | `make test` |
 | 9 | No hung requests — `idleTimeout: 30` closes connections with unresolved handler Promises; `makeFetch` catches synchronous throws in the callback bridge; stream `controller.close()` is guaranteed via `try/finally` | `idleTimeout` + `makeFetch` guard + `try/finally` in `App.ServerBun` | runtime-verified at introduction; exercised under Venom/Playwright |
 | 10 | Security headers on every response, including errors and redirects | ContractSpec security-header suite (every `Response` constructor, including `forbidden`) | `make test` |
-| 11 | CSP is the pinned nonce-based policy — `script-src 'nonce-<random>' 'self' 'unsafe-eval' 'strict-dynamic'`; no `unsafe-inline`. Widening it fails a test that demands a justification | ContractSpec (`cspWithNonce` exact-string assertion + `securityHeaders` carries no CSP) | `make test` |
-| 12 | Datastar seams can't silently break — the `contentTarget` id and `data-page-title` attribute are asserted in rendered output. Datastar attribute *names* should only be built inside `App.Datastar`, **enforced by a literal-text scan** scoped to Datastar's own reactive vocabulary (`attr "data-signals`, `attr "data-show`, `attr "data-on:`, `attr "data-bind`, `attr "data-class`, `attr "data-text`): a non-literal construction such as `let k = "data-show" in attr k …` evades it, since `App.Html.attr` is exported unrestricted. Clause 12a is the compiler-enforced half | ContractSpec (literal scan) | `make test` |
-| 12a | Browser JS cannot be hand-written at a call site for the values that matter — `dsSetTheme`/`dsShowTheme`/`dsClassWhenTheme` take `App.Theme.ThemeMode` and `dsShowFlag`/`dsToggleFlag`/`dsSetFlag`/`dsClassWhenFlag` take `App.Datastar.DsFlag`, both closed types, so a string literal in either position is a compile error. Closes ADR-000 Vector B by construction for these. The generated expressions themselves are pinned by assertion | Compiler (closed sum types) + ContractSpec | `spago build`, `make test` |
+| 11 | CSP is the pinned nonce-based policy — `default-src 'self'; script-src 'nonce-<random>' 'self'`, with no `unsafe-eval`, no `strict-dynamic`, and no `unsafe-inline`. Widening it fails a test that demands a justification | ContractSpec (`cspWithNonce` exact-string assertion + `securityHeaders` carries no CSP) | `make test` |
+| 12 | The document shape hydration depends on can't silently break — every rendered page carries `id="content"`, `data-page-title`, the template markers, exactly one `<body>` child, and the bootstrap script in the `<head>`. Prefetch lives in the `<head>` as one nonced Speculation Rules block and never on a link: no page may contain `rel="prefetch"` or `data-prefetch` | ContractSpec (rendered document assertions + prefetch shape) | `make test` |
+| 12a | No unescaped-HTML constructor — `innerHTML` is banned in `src/`, so `purs-solid`'s one unescaped prop cannot be reached from a template. This is what re-anchors ADR-001's property under the view layer that replaced `App.Html` (ADR-017) | `Policy.Contract` (`bannedSubstrings`) → `make gate` | `make gate` |
+| 12b | The untyped surface is a short, named list — `Solid.DOM.element` takes any tag and any attribute record, so it is the only way to reach props no typed element exposes. It is allowlisted to three modules (`App.Layout.Attrs`, `App.Layout.Head`, `App.Browser.BodyFace`); a fourth module using it fails the gate | `Policy.Contract` (`untypedElementAllowlist`) → `make gate` | `make gate` |
 | 13 | Honeypot semantics — a filled honeypot ALWAYS means silent success (303 `status=success`) **after passing the rate gate** (429 if rate‑limited), for every possible input | Property tests (quickcheck) | `make test` |
 | 14 | Form decoding is total — every possible input decodes to a value, never throws | Property tests (quickcheck) | `make test` |
 | 15 | Route round-trips — `parseRoute (routeUrl r) == r` for every route × language | Test suite (all pairs) | `make test` |
+| 15b | Every route is in `allRoutes` — the list is derived from `BoundedEnum Route` via `Generic`, not hand-written, so a sitemap or static export cannot silently omit a constructor | `Data.Route.allRoutes` + cardinality test | `spago build` (an unenumerable sum fails to derive) + `make test` |
 | 16 | Rendered HTML never contains unescaped `<`/`>` from `text` | Property tests (quickcheck) | `make test` |
+| 16b | Server and browser render the same tree — `App.Page.renderRoute` is shared by both, and every navigation hydrates without a `hydration failed` console entry | `e2e/navigation.spec.js` (`hydration-ok`) + ContractSpec document shape | `make test/e2e`, `make test` |
 | 17 | No external scripts — rendered pages never reference `src="http…"` | ContractSpec (static routes) | `make test` |
 | 18 | Every page flows through the layout shell — no hand-rolled HTML documents | ContractSpec | `make test` |
 | 19 | All of the above runs on every push | GitHub Actions (build+gate, unit, Venom, Playwright) | `.github/workflows/ci.yml` |
@@ -37,32 +40,29 @@ check fails loudly — on every push, in CI.
 
 Honesty about what the checks actually catch:
 
-- **Experimental streaming shell** — `renderShellOpen` / `renderShellClose` in
-  `App.Layout.Page` build opening/closing document markup as string HTML
-  outside the `Html` ADT. Clause 4 is constructor-shaped (no general-purpose
-  `Raw`); it does not claim every byte of response HTML is ADT-rendered.
-  Streaming remains opt-in and experimental.
-- **Tag names are `String`** — `el :: Tag -> …` with `type Tag = String`. The
-  gate scans for the literal `el "script"`, and feature views are scanned for
-  `el (` (non-literal / concatenated tags). Closing `Tag` as a sum type is
-  deferred (YAGNI). Kernel modules can still evade with
-  `el ("scr" <> "ipt")`; `el ("div")` in a feature view is a false-positive
-  hit for the `el (` scan.
-- **Datastar attribute-name scan** — clause 12 already admits the same class of
-  hole for non-literal `attr` keys outside `App.Datastar`.
-- **Not every Datastar constructor is closed by construction** — clause 12a's
-  ADR-000 Vector B closure covers `ThemeMode`/`DsFlag`-typed builders only.
-  `dsNavGet`, `dsPrefetch`, `dsOnClickOutside`, `dsOnKeydownEscape`, and
-  `dsSignalsInit` build their expression strings from typed `Route`/`Lang`
-  values and fixed literals — never from caller-supplied free-form `String` —
-  but the module doesn't have Alpine's old single abstract `Expr` wrapper
-  unifying every expression-producing function under one opaque type. Closed
-  by the absence of any call site passing untyped user data in, not by an
-  equivalent type-level guarantee. See ADR-000's Datastar addendum.
+- **Tag names are `String`** — `el :: String -> …` and `Solid.DOM.element ::
+  String -> …`. The gate scans for the literal `el "script"` /`element
+  "script"` and for any `element "…"` outside the three allowlisted modules, and
+  feature views are scanned for `el (` (non-literal / concatenated tags), which
+  is what keeps a script from being assembled a fragment at a time. Closing
+  `Tag` as a sum type is deferred (YAGNI): kernel modules can still evade with
+  `el ("scr" <> "ipt")`, and `el ("div")` in a feature view is a false-positive
+  hit for the same scan.
+- **`Solid.DOM.element` is untyped** — it accepts any tag name and any attribute
+  name unchecked, so `innerHTML`-shaped props would be reachable through it
+  except that the *substring* is banned in `src/`, which covers it. The ban is
+  textual: a name built at runtime would evade it, and `untypedElementAllowlist`
+  is a list of modules rather than a proof about their contents. The mitigation
+  is scope, not syntax — three modules, each with a stated reason.
+- **Hydration keys are positional** — Solid allocates them from a per-owner
+  counter, so the server's string and the client's tree must be the *same*
+  subtree from the same root. `App.Layout.Document`'s header explains the
+  mechanism; the failure mode is a mismatch that renders rather than throws,
+  which is why `e2e/navigation.spec.js` asserts the console.
 - **`App.Bun` API growth** — adding a new Bun primitive to the existing
-  `App.Bun` module does **not** need a fifth `ffiAllowlist` entry (the module
-  is already listed). It still needs a decode-at-boundary story and an ADR.
-  A *new* runtime boundary module would need a new allowlist path and ADR.
+  `App.Bun` module does **not** need a new `ffiAllowlist` entry (the module is
+  already listed). It still needs a decode-at-boundary story and an ADR. A *new*
+  runtime boundary module would need a new allowlist path and ADR.
 
 ## FFI marshalling: a named exemption to clause 3
 
@@ -113,22 +113,26 @@ Honesty is what makes the claim worth anything:
   (`App.ServerBun`). Its semantics are upstream's; the integration and e2e
   layers exercise the server under Bun on every push.
 
-## Architectural boundaries (approved, implementation pending)
+## Architectural boundaries
 
-These are design constraints, not claims that the current starter already
-implements them:
+What the tree is, stated so it can be contradicted:
 
-- PureScript owns server-authoritative hypermedia rendering. The browser may
-  progressively enhance HTML, but Pohjola does not promise a SPA or broad
-  browser-island model.
-- SSR is buffered by default. Streaming is experimental and must be opted in;
-  it is not the default response contract.
-- SQL access (`App.Data.SQL`, migrations via `App.Migration`) is implemented.
-  The remaining ADR-009 gap is one application-lifetime handle, created after
-  synchronous migrations and closed during shutdown (Phase 3B).
-
-The SQL pool lifecycle is specified by ADR-009 Phase 3B. Until that source
-work lands, it must not be reported as a runtime-enforced guarantee.
+- **PureScript owns server-authoritative rendering.** The server renders the
+  document from `App.Page.renderRoute`; the browser hydrates that same tree and
+  owns presentation state only (drawer open, theme, disclosure). Pohjola does
+  not promise a SPA, link interception, or a browser-island runtime — ADR-010 is
+  withdrawn and ADR-021 fixes the navigation model as a document request.
+- **SSR is buffered.** Every response is a complete document; there is no
+  streaming shell and no fragment response to request.
+- **Navigation is a document request, warmed eagerly.** The only navigation
+  acceleration is one nonced `<script type="speculationrules">` in the head
+  (ADR-021). Nothing intercepts a click, so a blocked or unsupported browser
+  degrades to an ordinary link.
+- **SQL pool lifecycle is still specified, not enforced.** `App.Data.SQL` and
+  `App.Migration` are implemented; ADR-009 Phase 3B's single
+  application-lifetime handle — created after synchronous migrations, closed on
+  shutdown — is the remaining gap. Until that source work lands it must not be
+  reported as a runtime-enforced guarantee.
 
 ## Sessions (App.Auth) — implemented; CSRF is origin-gated
 
@@ -145,8 +149,7 @@ the pattern doc's "Known limitation" section); nothing re-issues
 cookie/token/decision logic — `checkSession`, cookie parsing/formatting —
 has direct unit coverage in `test/AuthSpec.purs`; the SQL-backed integration
 itself is not verified against a live database by CI or in this repo's own
-development environment, the same honest limitation already true of
-`App.Features.Posts.Service`'s SQL-configured branch).
+development environment).
 
 **This module owns session lifecycle only.** It does not define a users
 table, registration, or login-form handling — a caller obtains a `UserId`
@@ -165,8 +168,8 @@ row-decode logic is unit-tested. No HTTP route calls any of this yet — see
 was amended (2026-09-09) to Lucia's actual header-based hierarchy —
 `Sec-Fetch-Site` primary, `Origin` secondary, an anti-CSRF token demoted
 to an explicit legacy-browser fallback, not a requirement. The engine
-function is in place. This tree currently answers POST with `notFound` and
-does not read a body; the gate fails a future body-reading `Main` that omits
+function is in place. This tree answers every POST with `notFound` and
+reads no body; the gate fails a future body-reading `Main` that omits
 `sameOriginOk`. Do not wire `App.Auth.requireAuth` into a mutating route
 without going through that function.
 

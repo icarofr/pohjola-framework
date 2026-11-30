@@ -9,13 +9,19 @@
 make new-feature NAME=Team                    # static page (default)
 make new-feature NAME=Products TYPE=data      # data-backed page
 make new-feature NAME=Team WIRE=1             # auto-wire into Route, Main, I18n, and Head!
-make new-feature NAME=Team WIRE=1 CHROME=1    # also wire SiteShell nav (desktop, mobile, footer)
+make new-feature NAME=Team WIRE=1 CHROME=1    # also wire App.Layout.Shell nav (desktop, mobile, footer)
 make new-feature NAME=Team SLUG_FR=equipe     # custom FR slug
 ```
 
-Creates `src/App/Features/<Name>/` with the standard file split. When `WIRE=1` is passed, it automatically wires the feature across `Data.Route`, `App.Main`, `Data.I18n`, and `App.Layout.Head` and validates compilation immediately.
+Creates `src/App/Features/<Name>/` with the standard file split. `WIRE=1` adds
+the route constructor and codec in `Data.Route`, both total matches in
+`App.Page` (`renderRoute` and `pageRenderer`), the `routeFacts` row, and the
+dictionary entries for every language in `allLangs`, then compiles immediately.
 
-**Navigation:** use `CHROME=1` with `WIRE=1` to auto-wire `SiteShell` nav links, or add manually per [`chrome-checklist.md`](chrome-checklist.md).
+**Navigation:** `CHROME=1` with `WIRE=1` adds one entry to `navEntries` in
+`App/Layout/Shell.purs` — the desktop navbar, drawer and footer all map over
+that list, so there is no second place to edit. Without it, add the entry by
+hand per [`chrome-checklist.md`](chrome-checklist.md).
 
 Generated views consume `App.Ui.Templates` (`renderPage` + slot records). Pick the template from
 [`page-architectures`](../specs/2026-08-31-page-architectures.md) before editing the scaffold default (`Editorial`).

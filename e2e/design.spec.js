@@ -42,7 +42,7 @@ test.describe("Design regression", () => {
     const drawerToggle = page.locator("#site-drawer");
     await page.locator("label.drawer-button").click();
     await expect(drawerToggle).toBeChecked();
-    await expect(page.locator(".drawer-side .menu")).toBeVisible();
+    await expect(page.locator(".drawer-side nav.menu").first()).toBeVisible();
     await expect(page.getByLabel("Close menu")).toBeVisible();
     await expect(page.getByLabel("Close sidebar")).toBeVisible();
   });

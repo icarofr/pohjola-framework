@@ -34,6 +34,11 @@ Pohjola uses DaisyUI 5 + **closed page templates** so agents fill typed slots in
 
 Feature views **must not** compose primitives. Call `renderPage` with one `PageTemplate` variant and a slot record.
 
+`Form` is a `PageTemplate` (`App.Ui.Templates.Form`), not something a feature
+builds: a form page hands typed slots to the template, and the template owns the
+`fieldset`/`input` markup and the submit row. `Schedule` is the template for
+fixtures, calendars and crest rows.
+
 Template ↔ exemplar mapping, and `make new-feature`'s default template:
 `docs/conventions/component-checklist.md` §1 — kept in one place since
 this table went stale here once already (it named `Posts/View.purs` and
@@ -42,7 +47,7 @@ didn't get the same fix.
 
 **ADR-012:** feature `View.purs` / `Components/` must not call `class_` or import primitive modules — enforced by `make gate`.
 
-Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chrome: `App.Ui.Templates.SiteShell`.
+Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chrome: `App.Layout.Shell` (a Solid component, not a template — see `chrome-checklist.md`).
 
 ---
 
@@ -59,7 +64,8 @@ Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chr
 | `App.Ui.Form` | `textField`, … | `fieldset` + `input` / `textarea` (**Templates only**) |
 | `App.Ui.Container` | `container` | `container` + width utilities |
 | `App.Ui.TextTone` | `toneClass` | `text-base-content` opacities |
-| Templates | `renderPage`, `PageTemplate`, slots | site shell + page sections |
+| `App.Ui.Picture` | `picture` | `<picture>` + responsive `srcset` ladder (see ADR-019's image pipeline notes) |
+| Templates | `renderPage`, `PageTemplate`, slots | page sections: `Landing`, `Hub`, `Editorial`, `Feed`, `Article`, `Schedule`, `Form`, `Notice` |
 
 ---
 
@@ -74,4 +80,7 @@ Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chr
 7. [ ] Empty and error states handled via typed slots/primitives.
 8. [ ] Muted text uses `App.Ui.TextTone` (or Daisy opacity utilities *inside* Templates) — no raw `text-base-content/N` in features.
 9. [ ] The surface uses a `DESIGN.md` color (`primary`/`secondary`/`accent`/`error`) somewhere, not `base-*`/neutral only — an all-neutral surface is the bug this line exists to catch, not a style choice.
-10. [ ] Any new full-width chrome (header/footer/banner) wraps its content in `Container.container` at the same width every page uses — `grep -c "Container.container" src/App/Ui/Templates/SiteShell.purs` should be ≥ 2 (header, footer).
+10. [ ] Any new full-width chrome (header/footer/banner) wraps its content in a
+    container at the same width every page uses — in `App.Layout.Shell` the
+    header and footer both use `container mx-auto px-4 max-w-6xl`; do not
+    introduce a second page width for chrome.

@@ -19,6 +19,7 @@ package:
     - node-process
     - ordered-collections
     - prelude
+    - purs-solid
     - routing-duplex
     - spec-node
     - strings
@@ -31,5 +32,10 @@ package:
       - spec-quickcheck
       - quickcheck
 workspace:
+  extraPackages:
+    purs-solid:
+      git: https://github.com/arazorda/purs-solid.git
+      ref: main
+
   packageSet:
     registry: 80.1.0

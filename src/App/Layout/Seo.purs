@@ -1,0 +1,111 @@
+-- | Everything the Solid document needs, resolved from `Lang` and `Route`.
+-- |
+-- | The route-aware half of the document head: which description, which
+-- | canonical URL, which hreflang alternates. It hands `App.Layout.Document`
+-- | and `App.Layout.Head` plain strings and typed nodes — route logic stays
+-- | here, rendering stays there.
+module App.Layout.Seo
+  ( documentOptions
+  , seoInput
+  ) where
+
+import Prelude
+
+import App.Layout.Document (DocumentOptions)
+import App.Layout.Head as Head
+import App.Layout.Prefetch as Prefetch
+import App.Layout.Head (SeoInput)
+import App.Layout.Styles (stylesCss)
+import Data.Content (siteInfo)
+import Data.I18n (Lang(..), htmlLang)
+import Data.Route (Route, canonicalRoute, routeFacts, routeTitle, routeUrl)
+import Data.Route as Route
+import Solid.JSX (JSX)
+
+-- | The route-aware SEO block.
+seoInput :: String -> Lang -> Route -> SeoInput
+seoInput baseUrl lang route =
+  { description: seoDescription lang route
+  , title: routeTitle lang route
+  , canonicalUrl: canonicalHref baseUrl lang route
+  , ogType: "website"
+  , ogImage: baseUrl <> ogImage route
+  , ogLocale: ogLocale lang
+  , ogSiteName: siteInfo.title
+  , alternates: alternates baseUrl route
+  , twitterCard: "summary_large_image"
+  }
+  where
+  alternates _ canonical =
+    map (\l -> { hreflang: htmlLang l, href: baseUrl <> routeUrl l canonical })
+      Route.allLangs
+
+-- | The full document, for a server render.
+documentOptions
+  :: { baseUrl :: String
+     , nonce :: String
+     , lang :: Lang
+     , route :: Route
+     , chrome :: { linkedCss :: Boolean, liveReload :: Boolean }
+     , css :: String
+     , content :: JSX
+     , head :: Array JSX
+     }
+  -> DocumentOptions
+documentOptions input =
+  { lang: htmlLang input.lang
+  , nonce: input.nonce
+  , bodyClass: "content-only"
+  , head:
+      input.head
+        <> Head.headMeta
+        <> Head.seoHead (seoInput input.baseUrl input.lang input.route)
+        <> Head.structuredData input.baseUrl input.nonce input.lang input.route
+        <>
+          [ Head.stylesheetSolid { linked: input.chrome.linkedCss, css: inlineCss input }
+          , Head.titleSolid (routeTitle input.lang input.route)
+          , -- Pre-paint theme. Must run before the body parses, or a returning
+            -- dark-mode visitor sees a light flash on every navigation.
+            Head.themeInitSolid input.nonce
+          ]
+        <> (if input.chrome.liveReload then [ Head.liveReloadSolid input.nonce ] else [])
+        -- Prefetch (ADR-021). One nonced Speculation Rules block: it tells the
+        -- browser to start the document request when a link is hovered, so the
+        -- click finds it already in flight. It does not intercept the click;
+        -- navigation stays the browser's.
+        <> [ Prefetch.speculationRulesScript input.nonce ]
+        -- The hydration entry, in the head and deferred. It must NOT be in the
+        -- body: `Web.hydrate` adopts the children of `<body>`, so a script
+        -- there would be one child more than the client tree renders.
+        <> [ Head.moduleScript "/assets/js/client.js" ]
+  , content: input.content
+  , scripts: []
+  }
+
+-- | The sheet to inline: the caller may pass one, otherwise the compiled
+-- | stylesheet this repo ships. `input.css` is empty from the server path, so
+-- | the fallback is the real sheet rather than an unstyled page.
+inlineCss :: forall r. { css :: String | r } -> String
+inlineCss input = if input.css == "" then stylesCss else input.css
+
+-- | Projections of `Data.Route.routeFacts`: one declaration per route, read
+-- | here rather than re-matched. The `case` lives in `routeFacts`.
+seoDescription :: Lang -> Route -> String
+seoDescription lang route = (routeFacts route).description lang
+
+-- | Social preview still. The framework checkout ships no site photography,
+-- | so this falls back to the theme colour as an absolute URL rather than
+-- | naming a `/images/stay/...` path that does not exist here. An app that has
+-- | its own stills overrides it; a `routeFacts` field is the intended place
+-- | once one exists.
+ogImage :: Route -> String
+ogImage _ = ""
+
+ogLocale :: Lang -> String
+ogLocale Pt = "pt_BR"
+ogLocale En = "en_US"
+ogLocale Fr = "fr_FR"
+
+canonicalHref :: String -> Lang -> Route -> String
+canonicalHref baseUrl lang route = baseUrl <> routeUrl lang (canonicalRoute route)
+

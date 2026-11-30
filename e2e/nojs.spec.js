@@ -18,7 +18,29 @@ test.describe("No-JS degradation", () => {
     expect(href).toBe("/en/about");
     await page.goto(href);
     await expect(page).toHaveURL(/\/en\/about/);
-    await expect(page.locator("main")).toContainText("About");
+    await expect(page.locator("main")).toContainText("About Pohjola");
+  });
+
+  test("every internal link is a real anchor with a real href", async ({
+    page,
+    request,
+  }) => {
+    // ADR-021: navigation is a document request, so the markup has to carry the
+    // whole mechanism. A link produced by a router would still look like this,
+    // which is why the *other* half of the claim — the navigation destroys the
+    // window — is asserted in navigation.spec.js with JavaScript on.
+    const markup = await (await request.get("/en")).text();
+    for (const route of ["/en/about", "/en/guarantees", "/en/docs", "/fr"]) {
+      expect(markup, `${route} must be a real anchor`).toContain(
+        `href="${route}"`,
+      );
+    }
+    // And there is no per-link prefetch attribute: prefetch lives in the head
+    // (ADR-021), so a template never learns that it exists.
+    expect(markup).not.toContain('rel="prefetch"');
+    expect(markup).not.toContain("data-prefetch");
+    expect(markup).not.toContain("prerender");
+    await page.goto("/en");
   });
 
   test("about page renders correctly without JS", async ({ page }) => {

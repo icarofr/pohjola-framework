@@ -19,19 +19,18 @@ All FFI follows `docs/ffi-taming-guide.md`:
    it offers something Node doesn't) → npm package.
 2. The `.purs` signature is the contract; the `.js` side calls library
    functions and returns primitives/plain objects. **No app logic in JS.**
-   (Exception: `streamResponseImpl` in `ServerBun.js` orchestrates the
-   `ReadableStream` lifecycle, including fetching data and calling PS render
-   callbacks, because the Bun `ReadableStream` API requires the producer logic
-   to run inside the JS `start` callback. The same exception covers the
-   `POHJOLA_DEV` live-reload SSE stream in that file — a held `ReadableStream`,
-   not a fifth FFI module. A third exception covers `cachedAsset`/
-   `isUnsafeRel`/`devStaticPath`, also in `ServerBun.js`: `Bun.serve`'s
-   `routes` table requires a plain JS function value per path, and
-   `Bun.file`/`Response`/`ETag` construction are native JS-object operations
-   with nothing on the PS side to decode into. `isUnsafeRel`'s path-traversal
-   check is the one piece of real decision logic here — narrow,
-   single-purpose, called from both functions rather than duplicated, not the
-   open-ended app logic this rule guards against.)
+   (Exception: the `POHJOLA_DEV` live-reload SSE stream in `ServerBun.js` — a
+   held `ReadableStream` the browser keeps open, not a response body. ADR-017
+   removed the other streaming exception: `streamResponseImpl` existed to
+   interleave a shell with fetched content, and there are no fragments left to
+   interleave, so every response `App.Server` produces is one complete document
+   string. A second exception covers `cachedAsset`/`isUnsafeRel`/`devStaticPath`,
+   also in `ServerBun.js`: `Bun.serve`'s `routes` table requires a plain JS
+   function value per path, and `Bun.file`/`Response`/`ETag` construction are
+   native JS-object operations with nothing on the PS side to decode into.
+   `isUnsafeRel`'s path-traversal check is the one piece of real decision logic
+   here — narrow, single-purpose, called from both functions rather than
+   duplicated, not the open-ended app logic this rule guards against.)
 3. Decode at the boundary (`Foreign` / `open-foreign-generic`); return
    `Aff (Either AppError a)`. Never throw across the boundary. One named
    exception exists — primitives produced by `Bun.serve` itself — bounded in

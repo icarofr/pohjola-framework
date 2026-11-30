@@ -1,19 +1,60 @@
--- | HTTP document wrapper — not the template entry. Feature views call
+-- | HTTP document assembly — not the template entry. Feature views call
 -- | `App.Ui.Templates.Render.renderPage`.
-module App.Layout.Page where
+-- |
+-- | ## What this module owns
+-- |
+-- | The skeleton (doctype, `<html lang>`, `<head>`, `<body class>`) and the
+-- | decision of what goes in the head for a route. It owns no route logic:
+-- | `App.Layout.Seo` resolves `Lang`/`Route` into description, canonical URL
+-- | and alternates, and this module hands those to `App.Layout.Document`.
+-- |
+-- | ## Why the render is effectful
+-- |
+-- | `documentHtml` runs Solid's server serialiser, which is an `Effect`. A
+-- | render failure is therefore a value the caller must handle rather than a
+-- | silent empty page; `App.Main` turns `Left` into a 500 document.
+-- |
+-- | ## The extra-head seam, and why it comes first
+-- |
+-- | `renderDocumentExtraHead` exists for `App.Cli.ExportStatic`'s CSP `<meta>`
+-- | tag. The live server sends CSP as a header via `withCsp`, so the server
+-- | path needs no hook; a static export has no server to send a header from, so
+-- | the policy has to live in the markup.
+-- |
+-- | `extraHead` is prepended, not appended: a CSP `<meta>` only governs
+-- | elements parsed *after* it, not retroactively. Placed second it would leave
+-- | the inline theme-init script executing before any policy applied to it —
+-- | silently ungated rather than merely blocked.
+module App.Layout.Page
+  ( bodyClass
+  , renderDocument
+  , renderDocumentWith
+  , renderDocumentExtraHead
+  , renderDocumentExtraHeadWith
+  , renderErrorPage
+  , staticPage
+  ) where
 
 import Prelude
 
-import App.DatastarShell as DatastarShell
 import App.Error (AppError)
-import App.Html (Html, attr, class_, doctype, el, empty, name_, render, src, text, type_)
-import App.Layout.Head (DocumentChrome, productionChrome, renderHead)
-import App.Layout.Scripts (HeadScript(..), renderHeadScript)
-import App.Layout.Styles (stylesCss)
-import Data.Either (Either(..))
-import Data.I18n (Lang, dict, langTag)
-import Data.Route (Route)
+import App.Form (FormStatus(..))
+import App.Form as Form
+import App.Html (Html, fromJSX, toJSX)
+import App.Layout.Document (documentHtml)
+import App.Layout.Head (Chrome, productionChrome)
+import App.Layout.Seo (documentOptions)
+import App.Layout.Shell (siteShell)
+import Data.Either (Either(..), either)
+import Data.I18n (Lang, dict, htmlLang)
+import Data.Maybe (Maybe(..))
+import Data.Route (Route(..))
+import Effect (Effect)
 import Effect.Aff (Aff)
+import Solid.Component as Component
+import Solid.JSX (JSX)
+import Solid.JSX as JSX
+import Solid.DOM.HTML as H
 
 bodyClass :: String
 bodyClass = "bg-base-100 text-base-content"
@@ -21,86 +62,84 @@ bodyClass = "bg-base-100 text-base-content"
 staticPage :: Html -> Aff (Either AppError Html)
 staticPage = pure <<< Right
 
-renderDocument :: String -> String -> Lang -> Route -> Html -> String
-renderDocument = renderDocumentWith productionChrome
+-- | The served document for a route, with no form status and no extra head.
+renderDocument :: String -> String -> Lang -> Route -> Html -> Effect String
+renderDocument = renderDocumentWith productionChrome Nothing
 
-renderDocumentWith :: DocumentChrome -> String -> String -> Lang -> Route -> Html -> String
-renderDocumentWith chrome = renderDocumentExtraHeadWith chrome mempty
+renderDocumentWith :: Chrome -> Maybe FormStatus -> String -> String -> Lang -> Route -> Html -> Effect String
+renderDocumentWith chrome status = renderDocumentExtraHeadWith chrome status mempty
 
--- | Same shell as `renderDocument`, plus arbitrary extra `<head>` content
--- | composed through the `Html` DSL rather than post-processing the
--- | rendered string. Exists for `App.Cli.ExportStatic`'s CSP `<meta>` tag
--- | (the live server sends CSP as a header instead, via `withCsp`, so
--- | `renderDocument` itself needs no such hook) — a static export has no
--- | server to send a header from, so the policy has to live in the markup.
--- |
--- | `extraHead` comes FIRST, before `renderHead`'s own content: a CSP
--- | `<meta>` tag only governs elements parsed after it, not retroactively —
--- | placed second, it would leave `renderHead`'s inline scripts
--- | (DarkModeInit, and DevLiveReload when that chrome is on) executing
--- | before any policy applied to them at all, silently ungated rather
--- | than merely blocked.
-renderDocumentExtraHead :: Html -> String -> String -> Lang -> Route -> Html -> String
-renderDocumentExtraHead extraHead = renderDocumentExtraHeadWith productionChrome extraHead
+renderDocumentExtraHead :: Html -> String -> String -> Lang -> Route -> Html -> Effect String
+renderDocumentExtraHead extraHead = renderDocumentExtraHeadWith productionChrome Nothing extraHead
 
-renderDocumentExtraHeadWith :: DocumentChrome -> Html -> String -> String -> Lang -> Route -> Html -> String
-renderDocumentExtraHeadWith chrome extraHead baseUrl nonce lang route content =
-  renderShell lang nonce (extraHead <> renderHead chrome baseUrl nonce lang route) content
+-- | The whole document: the route-aware head from `App.Layout.Seo`, the site
+-- | chrome wrapping the page body, and the hydration bootstrap.
+renderDocumentExtraHeadWith
+  :: Chrome
+  -> Maybe FormStatus
+  -> Html
+  -> String
+  -> String
+  -> Lang
+  -> Route
+  -> Html
+  -> Effect String
+renderDocumentExtraHeadWith chrome status extraHead baseUrl nonce lang route content =
+  map (either identity identity)
+    ( documentHtml
+        { lang: htmlLang lang
+        , nonce
+        , head: [ toJSX extraHead ] <> headNodes
+        , bodyClass
+        , content: Component.element siteShell
+            { lang
+            , route
+            , status: map (bannerFor lang) status
+            , content: toJSX content
+            }
+        , scripts: []
+        }
+    )
+  where
+  -- The route-aware head, resolved by `App.Layout.Seo` from `Lang` and `Route`.
+  headNodes :: Array JSX
+  headNodes =
+    ( documentOptions
+        { baseUrl
+        , nonce
+        , lang
+        , route
+        , chrome
+        , css: ""
+        , content: JSX.empty
+        , head: []
+        }
+    ).head
 
--- | The one place that knows what a Pohjola document IS, structurally:
--- | doctype, `<html lang>`, a head, a body, plus the shared scripts. Every
--- | document-shell function (`renderDocumentExtraHead`, `renderErrorPage`)
--- | differs only in what head/body content it supplies, never in the
--- | skeleton — so there's exactly one seam to fix if that skeleton ever
--- | needs to change, instead of one per caller.
-renderShell :: Lang -> String -> Html -> Html -> String
-renderShell lang nonce headContent bodyContent =
-  render $
-    doctype
-      <> el "html" [ attr "lang" (langTag lang) ]
-        [ el "head" [] [ headContent ]
-        , el "body" [ class_ bodyClass ]
-            [ bodyContent
-            , renderScripts nonce
-            ]
-        ]
+-- | The shell's banner is plain strings; this is the one place `FormStatus`
+-- | becomes them, using the dictionary's own copy so the banner and the form's
+-- | inline status text cannot drift.
+bannerFor :: Lang -> FormStatus -> { kind :: String, text :: String }
+bannerFor lang status =
+  { kind: case status of
+      FormError -> "error"
+      _ -> "success"
+  , text: Form.statusText lang status
+  }
 
--- | The one script tag (Datastar's ESM bundle) plus the hand-rolled
--- | pushState/popstate shell-router glue Datastar itself doesn't provide.
-renderScripts :: String -> Html
-renderScripts nonce =
-  el "script" [ type_ "module", src "/assets/js/datastar.js", attr "nonce" nonce ] []
-    <> renderHeadScript nonce DsShellRouter
-
--- | The SSE-patch payload for a Datastar-request error (App.Main wraps this
--- | in datastar-patch-elements framing) — never a full document, so a
--- | fragment error never nests a complete <!DOCTYPE> inside #content.
-renderErrorFragment :: Lang -> Int -> String
-renderErrorFragment lang status =
-  render (DatastarShell.dsSiteErrorPage lang status)
-
-renderErrorPage :: DocumentChrome -> String -> Lang -> Int -> String
-renderErrorPage chrome nonce lang status =
+-- | The error document. Same shell, a centred code and message where the page
+-- | body would be, and `noindex` because an error page must never be indexed.
+renderErrorPage :: Chrome -> String -> Lang -> Int -> Effect String
+renderErrorPage chrome nonce lang statusCode =
   let
     d = dict lang
-    headContent =
-      el "meta" [ attr "charset" "UTF-8" ] []
-        <> el "meta" [ attr "name" "viewport", attr "content" "width=device-width, initial-scale=1.0" ] []
-        <> el "meta" [ name_ "robots", attr "content" "noindex" ] []
-        <> el "title" [] [ text (show status <> " - " <> d.common.siteTitle) ]
-        <>
-          ( if chrome.linkedCss then
-              el "link" [ attr "rel" "stylesheet", attr "href" "/css/styles.css" ] []
-            else
-              el "style" [] [ text stylesCss ]
-          )
-        <> renderHeadScript nonce DarkModeInit
-        <>
-          ( if chrome.liveReload then
-              renderHeadScript nonce DevLiveReload
-            else
-              empty
-          )
+    message = if statusCode == 404 then d.common.error404 else d.common.error500
   in
-    renderShell lang nonce headContent (DatastarShell.dsSiteErrorPage lang status)
-
+    renderDocumentWith chrome Nothing "" nonce lang Home
+      ( fromJSX
+          ( H.div { class: "mx-auto max-w-3xl px-6 py-24 text-center" }
+              [ H.h1 { class: "text-5xl font-bold" } [ JSX.text (show statusCode) ]
+              , H.p { class: "mt-4 text-lg opacity-70" } [ JSX.text message ]
+              ]
+          )
+      )

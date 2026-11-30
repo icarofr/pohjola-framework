@@ -15,18 +15,18 @@ This is Pohjola's answer to "which layout?" — a small, enforced catalog instea
 4. **Wire** with `make new-feature NAME=X WIRE=1` when adding a route.
 5. **If no row fits** → extend `App.Ui.Templates.*` + `Types.purs` slots; never add `class_` in features.
 
-Site chrome (navbar, drawer, footer) stays in `SiteShell` — not in page templates.
+Site chrome (navbar, drawer, footer) stays in `App.Layout.Shell` — not in page templates.
 
 ## Intent → template
 
 | User / product intent | Template | Slot builders | Exemplar |
 |---|---|---|---|
-| Marketing home, hero + features + CTA | `Landing` | `landingSlots`, `landingFeatures` | `Home/Page.purs` |
-| Link grid, contact options, hub | `Hub` | `hubSlots`, `hubCardTriple` | `Contact/View.purs` |
+| Marketing home, hero + features + CTA | `Landing` | `landingSlots`, `landingFeatures` | `Home/Page.purs` + `Home/View.purs` |
+| Link grid, contact options, hub | `Hub` | `hubSlots`, `hubCardTriple` | `Guarantees/View.purs` |
 | Long-form static content, mission/values | `Editorial` | `editorialSlots`, `valuesSlots`, `valueSextuple` | `About/View.purs` |
-| Blog / post teasers, author cards | `Feed` | `feedSlots` + `FeedCard` | `Posts/View.purs` |
-| Single article / detail page | `Article` | `ArticleSlots` record literal | `Posts/View.purs` |
-| Match list, fixtures, calendars, crests | `Schedule` | `scheduleSlots` + `ScheduleMatch` | `Fixtures/View.purs` |
+| Blog / post teasers, author cards | `Feed` | `feedSlots` + `FeedCard` | none in the tree — adapt `Home/View.purs`'s card list |
+| Single article / detail page | `Article` | `ArticleSlots` record literal | none in the tree — `Article.purs` is the reference |
+| Match list, fixtures, calendars, crests | `Schedule` | `scheduleSlots` + `ScheduleMatch` | none in the tree — `Schedule.purs` is the reference |
 | Signup / contact / newsletter form | `Form` | `FormSlots` record literal + `FormField` | (template-only; no feature exemplar yet) |
 
 Entry: `App.Ui.Templates.Render.renderPage lang route status (Constructor slots)`.

@@ -1,20 +1,25 @@
 # Pohjola — LLM / agent quick reference
 
-> PureScript 0.15.16 + Bun SSR MPA + Alpine.js. DaisyUI 5 is the visual vocabulary.
+> PureScript 0.15.16 + Bun SSR MPA. `purs-solid` renders every document on the
+> server and hydrates the same tree in the browser; navigation is a real
+> document request, warmed by one Speculation Rules block (ADR-021). DaisyUI 5
+> is the visual vocabulary.
 
 ## Do
 
 - Fill `App.Ui.Templates` slots via `renderPage lang route status (Landing|Hub|Editorial|Feed|Article|Schedule|Form …)`.
 - Put copy in `Data.I18n` for every `allLangs` (En, Fr, Pt). Put metadata in `Data.Content`.
-- Build HTML only through `App.Html`. Interactivity only through `App.Alpine`.
+- Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). `App.Html`'s `el`/`attr` shim survives only for templates ported from the old ADT; new code does not use it. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
 - Run `make gate` before claiming UI work is done; `make check` before commit.
 - After a convention change, run the matching eval with `CHECK=1` (`make eval EVAL=12-add-ui-component CHECK=1`).
 
 ## Do not
 
 - Call `class_` or assemble DaisyUI/Tailwind strings in `App.Features/*/View.purs` or `Components/`.
+- Intercept clicks or add a client router. A link is `<a href="…">`; prefetch is one nonced `<script type="speculationrules">` emitted by `App.Layout.Prefetch` and placed in the head by `App.Layout.Seo` (ADR-021).
+- Construct a `<script>` element or reach for `Solid.DOM.element` outside the three allowlisted modules (`Policy.scriptAllowlist`, `Policy.untypedElementAllowlist`).
 - Import `App.Ui.Card`, `Container`, `Prose`, `Alert`, `Badge`, `Form`, … from feature views.
-- Invent layout: copy the exemplar for the page purpose (Home/About/Contact/Posts/Fixtures).
+- Invent layout: copy the exemplar for the page purpose (Home = Landing, About = Editorial, Guarantees = Hub).
 - Maintain a parallel React/shadcn/Next app or JSON registry for production UI.
 - Serve `dist-server/` from the public static root (`dist/` only).
 - Implement ADR-010 or wire `App.Auth.Scaffold` into Main/Features.
@@ -24,11 +29,11 @@
 | Purpose | `PageTemplate` | Exemplar |
 |---|---|---|
 | Landing | `Landing` | `Home/View.purs` |
-| Hub / links | `Hub` | `Contact/View.purs` |
+| Hub / links | `Hub` | `Guarantees/View.purs` |
 | Editorial | `Editorial` | `About/View.purs` |
-| Feed / list | `Feed` | `Posts/View.purs` (list) |
-| Article | `Article` | `Posts/View.purs` (detail) |
-| Match list / calendar | `Schedule` | `Fixtures/View.purs` |
+| Feed / list | `Feed` | none in the tree; `Feed.purs` + `Home/View.purs` show the shape |
+| Article | `Article` | none in the tree; `Article.purs` is the reference |
+| Match list / calendar | `Schedule` | none in the tree; `Schedule.purs` is the reference |
 | Signup / contact form | `Form` | template-only (no feature exemplar yet) |
 
 Markers: `App.Ui.Templates.Contract` (`data-template="…"`). Tests: `TemplateContractSpec`, `ShellSpec`, `PolicySpec`.
@@ -36,8 +41,8 @@ Markers: `App.Ui.Templates.Contract` (`data-template="…"`). Tests: `TemplateCo
 ## Where classes live
 
 - Primitives: `App.Ui.Alert`, `Avatar`, `Badge`, `Breadcrumbs`, `Button`, `Card`, `Container`, `Divider`, `EmptyState`, `Form`, `Prose`, `Stat`, `TextTone` (DaisyUI 1:1). There is no `App.Ui.Hero` — landing hero is `LandingHeroSlots`.
-- Page chrome + sections: `App.Ui.Templates.*` (SiteShell, Landing, Editorial, Hub, Feed, Article, Schedule, Form).
-- Site nav/theme chrome: `SiteShell.purs` only; use `navLink` + `navLinkClasses` (`docs/conventions/chrome-checklist.md`).
+- Page bodies: `App.Ui.Templates.*` (Landing, Editorial, Hub, Feed, Article, Schedule, Form).
+- Site chrome (navbar, drawer, footer, theme, language: **not** a page template): `App.Layout.Shell` only; use `navEntries` + `navTextLink` + `activeNavClass` (`docs/conventions/chrome-checklist.md`).
 - DaisyUI primitives: `App.Ui.*` + Templates only — `docs/conventions/component-checklist.md`; coverage: `make ui-coverage`.
 - DaisyUI reference: `vendor/daisyui/skills/daisyui/components/` (git submodule — `make deps`).
 - Themes: `css/input.css` (`@plugin "daisyui"` + `pohjola` / `pohjola-dark`, primary `#047857`).

@@ -1,5 +1,5 @@
 {
-  "_comment": "Baseline snapshot of App.Bun's Bun.* surface, checked by scripts/verify-bun-ffi-surface.js. This is informational only (make audit-style) — it never fails the build. When it prints a diff, update this file deliberately if the change is intentional; that is what re-arms the tripwire for the next PR.",
+  "_comment": "Baseline snapshot of App.Bun's Bun.* surface, checked by scripts/verify-bun-ffi-surface.js. This is informational only (make audit-style) \u2014 it never fails the build. When it prints a diff, update this file deliberately if the change is intentional; that is what re-arms the tripwire for the next PR.",
   "foreignImportCount": 13,
   "bunGlobals": [
     "Bun.Glob",
@@ -9,6 +9,7 @@
     "Bun.escapeHTML",
     "Bun.file",
     "Bun.hash.wyhash",
+    "Bun.main.endsWith",
     "Bun.password.hash",
     "Bun.password.verify",
     "Bun.write"

@@ -44,6 +44,15 @@ Files under `e2e/*.spec.js`. Chromium runs the `no-js` variant
 (`nojs.spec.js` pattern in `playwright.config.js`). The `webServer` config
 sets `RATE_LIMIT_MAX=0`.
 
+The origin is resolved once per run, not once per process. Playwright imports
+the config in the runner *and* again in every worker, so the config records its
+first resolution in `POHJOLA_E2E_ORIGIN` and later imports read it back;
+otherwise the workers probe a port the webServer has already bound, conclude it
+is busy, and navigate to a different one (`ERR_CONNECTION_REFUSED` while the
+server sits on another port). `E2E_USE_RUNNING=1 BASE_URL=…` measures a server
+that is already up instead of spawning one; `BASE_URL` alone is always set by
+the Makefile and is not a signal that a server exists.
+
 Assert on user-visible state: URL, banner text, `data-page-title`. Asserting
 on implementation-only classes or IDs couples the test to structure.
 

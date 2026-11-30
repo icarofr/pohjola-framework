@@ -3,6 +3,30 @@
 **Status:** Accepted
 **Date:** 2026-08
 
+## ADR-017 amendment (2026-11-30) — the ADT is gone; its guarantee moved
+
+`App.Html` no longer owns a renderer. It is a 190-line **builder** that keeps the
+`el "div" [ class_ "x" ] [ text "hi" ]` vocabulary the ported templates were
+written in, and it compiles each call to an ordinary Solid `JSX` node
+(`elementWith`). There is no second interpreter, no second escaping pass, and no
+`Html -> String`.
+
+The decision this ADR actually protects — *the tree has exactly one escaping
+boundary, and no constructor punches through it* — is now enforced in two
+places instead of one:
+
+| Then | Now |
+|---|---|
+| closed ADT; `render` escapes structurally | Solid's value boundary; a `String` child is escaped, never parsed |
+| no unescaped-HTML constructor in the type | the unescaped-HTML prop is a **banned substring** in `src/` |
+| `Doctype` was a constructor | the shell (`App.Layout.Document`) owns the doctype; a page cannot emit one |
+| `<script>`/`<style>` unescaped-text context in `render` | only `App.Layout.Head` may construct a script element (`Policy.scriptAllowlist`) |
+
+What died with the ADT: the streamed partial-document path (there are no
+fragments any more, so nothing needs to concatenate opening tags) and the
+"no VDOM, no hydration" consequence — the whole document is now one Solid tree
+that the browser hydrates (ADR-017).
+
 ## Context
 
 The server needs to produce HTML as `String` for SSR. Options evaluated:

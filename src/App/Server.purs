@@ -14,7 +14,6 @@
 module App.Server
   ( Method(..)
   , Request
-  , ResponseBody(..)
   , Response
   , ErrorStatus
   , errorStatusCode
@@ -25,7 +24,6 @@ module App.Server
   , cspWithNonce
   , withCsp
   , htmlCacheControl
-  , patchCacheControl
   , publicDocumentCacheControl
   , errorCacheControl
   , ok
@@ -45,11 +43,6 @@ module App.Server
   , withRequestId
   , notModified
   , fileResponse
-  , streamResponse
-  , sseEventResponse
-  , sseEventResponseMatching
-  , sseNoStoreEventResponse
-  , datastarPatchElementsEvent
   , serve
   , nextRequestId
   , parseMethod
@@ -63,12 +56,9 @@ module App.Server
 
 import Prelude
 
-import App.Bun (wyhash)
-import App.Datastar (datastarRequestHeader)
-import App.Datastar.Protocol (frameSsePatch)
 import App.Logger (Level(..))
 import App.Logger as AppLog
-import App.ServerBun (JsRequest, JsResponse, ReadableStream, generateNonce, serveImpl, sseEventStreamImpl)
+import App.ServerBun (JsRequest, JsResponse, generateNonce, serveImpl)
 import Data.Array (cons, filter, mapMaybe, tail)
 import Data.Either (Either(..))
 import Data.Foldable (any, intercalate)
@@ -87,7 +77,6 @@ import Effect.Aff (Aff, attempt, launchAff_)
 import Effect.Class (liftEffect)
 import Effect.Ref as Ref
 import Effect.Uncurried (EffectFn1, EffectFn2, mkEffectFn2, runEffectFn1)
-import Foreign (unsafeToForeign)
 import Foreign.Object (Object)
 import Foreign.Object as Object
 
@@ -117,14 +106,14 @@ type Request =
   , nonce :: String
   }
 
-data ResponseBody
-  = StringBody String
-  | StreamBody ReadableStream
-
+-- | A response body is a `String`. There is no stream variant: ADR-017 made
+-- | every response a complete document, so the only body this tree can produce
+-- | is one it rendered in full. The type says so rather than leaving a
+-- | `StreamBody` branch nobody constructs.
 type Response =
   { status :: Int
   , headers :: Array (Tuple String String)
-  , body :: ResponseBody
+  , body :: String
   }
 
 -- ============================================================================
@@ -134,20 +123,15 @@ type Response =
 -- | CSP is NOT here — it's per-request (nonce-based). See `cspWithNonce` and
 -- | `withCsp`. The `serve` function injects it after generating the nonce.
 -- |
--- | Threat model: the primary XSS defense is upstream — the Html ADT escapes
--- | all text via Bun.escapeHTML and has no general-purpose unescaped
--- | constructor; inline script elements are restricted to `scriptAllowlist`
--- | (two files: Layout.Scripts + Layout.Page); FFI is limited to four
--- | allowlisted modules (`ffiAllowlist`); and ContractSpec property-tests
--- | that rendered text never contains unescaped `<`/`>`. CSP is
--- | defense-in-depth for future developer mistakes (user data flowing into
--- | a Datastar constructor argument). `unsafe-eval` is required by Datastar's
--- | expression evaluation (it evaluates attribute expressions via
--- | `new Function()`); a CSP-safe build has not been evaluated for Datastar
--- | (unlike Alpine's now-moot `@alpinejs/csp` variant, see ADR-014).
--- | `unsafe-inline` was dropped in favour of per-request nonces on the
--- | `HeadScript`s (DarkModeInit, DevLiveReload, DsShellRouter) and the JSON-LD
--- | script. See ADR-000 addendum and ADR-015.
+-- | Threat model: the primary XSS defense is upstream — `purs-solid` escapes
+-- | text at the value boundary, and the one unescaped-string constructor it
+-- | offers is a banned substring across `src/` (see `Policy.Contract` and
+-- | ADR-017), so the served path cannot reach it. `Solid.DOM.element` is a
+-- | plain untyped tag builder, not a string sink. CSP is defense-in-depth for
+-- | future developer mistakes.
+-- |
+-- | `unsafe-inline` is dropped in favour of per-request nonces, and
+-- | `'unsafe-eval'` is gone with Datastar (ADR-017). See ADR-000 addendum.
 securityHeaders :: Array (Tuple String String)
 securityHeaders =
   [ Tuple "X-Content-Type-Options" "nosniff"
@@ -157,15 +141,21 @@ securityHeaders =
   , Tuple "Permissions-Policy" "camera=(), microphone=(), geolocation=()" -- Restrictive defaults
   ]
 
--- | CSP with a per-request nonce. `unsafe-eval` is required by Datastar's
--- | expression evaluation; `strict-dynamic` lets the nonced Datastar script
--- | load without separate allowlisting. `'self'` is a fallback for browsers
--- | without `strict-dynamic` support.
+-- | CSP with a per-request nonce (ADR-017).
+-- |
+-- | `'unsafe-eval'` and `'strict-dynamic'` went with Datastar: nothing in the
+-- | page compiles an expression with `new Function` any more, and the only
+-- | external script is one `defer` bundle from our own origin. That is what
+-- | `'self'` covers, so it is a real boundary rather than a fallback for
+-- | browsers without `strict-dynamic`.
+-- |
+-- | Nonced inline scripts stay: the pre-paint theme script and the `_$HY`
+-- | hydration bootstrap are both generated per request and carry `nonce`.
 cspWithNonce :: String -> String
 cspWithNonce nonce =
   "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'nonce-"
     <> nonce
-    <> "' 'self' 'unsafe-eval' 'strict-dynamic'"
+    <> "' 'self'"
 
 -- | Inject the nonce-based CSP into a response's headers. Called by `serve`
 -- | after generating the nonce. Replaces any existing CSP header.
@@ -191,22 +181,27 @@ withCsp nonce response =
 -- |
 -- | The `max-age` is load-bearing, and was established by measurement rather
 -- | than reasoning. `private` alone leaves the response explicit but never
--- | fresh, with no validator to revalidate against — so nothing is reused, and
--- | the hover prefetch becomes pure overhead. With ten seconds the visitor's
--- | own browser serves the click from cache, which is what the prefetch was
--- | always for.
+-- | fresh, with no validator to revalidate against — so nothing is reused at
+-- | all. With ten seconds the visitor's own browser serves a revisit from
+-- | cache; measured, a back navigation to the previous document is
+-- | `fromDiskCache: true`.
+-- |
+-- | It does *not* make a forward click free: nothing has requested the
+-- | destination yet, so that click is still a full document. Closing that gap
+-- | is a prefetch question, not a cache-header question — see ADR-020
+-- | (superseded by ADR-021, which landed that prefetch on the document).
 -- |
 -- | The trade: within that window one nonce is reused, for that visitor only.
 -- | Exploiting it requires already knowing the nonce, and learning it requires
 -- | reading the response — which same-origin policy prevents, and which would
 -- | permit immediate injection anyway.
 -- |
--- | AJAX fragments share this policy for a *different* reason, which the
--- | previous wording obscured by saying "each HTML response embeds a nonce":
--- | `renderFragment` emits no `<script>` tags and therefore no nonce at all
--- | (verified — a fragment response contains zero `nonce=` attributes).
--- | Fragments take `private` as a conservative default rather than a
--- | requirement, and `max-age` for the same click-reuse reason as pages.
+-- | There is no second response class to reason about. Before ADR-017 an AJAX
+-- | fragment path (`renderFragment`) could answer the same URL with a
+-- | nonce-free body, and this policy had to justify covering both. That path
+-- | is gone: every HTML response is a complete document with a nonce, so
+-- | `private` and `max-age` have one reason each — one visitor's nonce is
+-- | never shared, and a revisit is served from the visitor's own cache.
 -- |
 -- | This also settles ADR-007's worry that `Vary` "proved fragile": with
 -- | `private`, shared caches do not store these responses at all, so the CDN
@@ -214,18 +209,6 @@ withCsp nonce response =
 -- | the browser's own cache, which handles it correctly.
 htmlCacheControl :: Tuple String String
 htmlCacheControl = Tuple "Cache-Control" "private, max-age=10"
-
--- | Datastar SSE patches embed no CSP nonce, so they can live longer than a
--- | full document in the visitor's HTTP cache. Two independent knobs:
--- | `private` is the sharing rule (a stale patch cannot be replayed by a
--- | shared cache or CDN to other visitors); `max-age=180` is a product
--- | choice for freshness (long enough that hover → click and back/forward
--- | inside a short session reuse the stored patch without revalidation;
--- | short enough that a deploy's stale copy dies in minutes, not hours).
--- | ETag on sseEventResponse is the revalidation half: after max-age a
--- | later GET can 304 instead of re-sending the body.
-patchCacheControl :: Tuple String String
-patchCacheControl = Tuple "Cache-Control" "private, max-age=180"
 
 -- | Nonce-free public documents (sitemap.xml). Shared-cacheable for a day.
 -- | robots.txt is *not* this policy: a Disallow latch must not survive a day
@@ -264,17 +247,11 @@ ok body = okWith [] body
 -- | genuinely correct behaviours selected by HTTP semantics — a 302 must be
 -- | re-evaluated, a 301 is permanently cacheable — so the caller has a real
 -- | decision to make. Successful HTML here has one: every response this
--- | constructor produces is either a full page (which embeds a per-request CSP
--- | nonce and must never be shared-cached) or an AJAX fragment (which carries
--- | no nonce and no user data, and takes `private` as the conservative
--- | default). Neither may be public.
--- |
--- | Adding a public-cache arm here would therefore *create* a hazard
--- | that does not currently exist: a caller could select it for a nonce-bearing
--- | page and publish one visitor's nonce. Today that is unrepresentable. The
--- | fix for "policy justified by who calls it" is to make the premise checked
--- | rather than to invent a choice — see the fragment/nonce assertions in
--- | ContractSpec.
+-- | constructor produces is a complete document that embeds a per-request CSP
+-- | nonce and must never be shared-cached. There is no second class since
+-- | ADR-017 retired the fragment path, so a public arm would not express a
+-- | choice — it would only *create* a hazard, letting a caller publish one
+-- | visitor's nonce. Today that is unrepresentable; `ContractSpec` pins it.
 -- |
 -- | Policy emitted **last**, so a caller-supplied `Cache-Control` in `hdrs`
 -- | cannot replace it. It previously came first and was overridable — the same
@@ -286,25 +263,25 @@ okWith hdrs body =
       <> [ Tuple "Content-Type" "text/html; charset=utf-8" ]
       <> hdrs
       <> [ htmlCacheControl ]
-  , body: StringBody body
+  , body: body
   }
 
 okWithNoStore :: Array (Tuple String String) -> String -> Response
 okWithNoStore hdrs body =
   { status: 200
   , headers: securityHeaders <> [ Tuple "Content-Type" "text/html; charset=utf-8" ] <> hdrs <> [ errorCacheControl ]
-  , body: StringBody body
+  , body: body
   }
 
 okText :: String -> String -> Response
 okText contentType body =
-  { status: 200, headers: securityHeaders <> [ Tuple "Content-Type" contentType ], body: StringBody body }
+  { status: 200, headers: securityHeaders <> [ Tuple "Content-Type" contentType ], body: body }
 
 okTextPublic :: String -> String -> Response
 okTextPublic contentType body =
   { status: 200
   , headers: securityHeaders <> [ Tuple "Content-Type" contentType ] <> [ publicDocumentCacheControl ]
-  , body: StringBody body
+  , body: body
   }
 
 -- | robots.txt. `no-store` so a stale Disallow cannot ride a day-long CDN HIT.
@@ -312,14 +289,14 @@ okTextRobots :: String -> String -> Response
 okTextRobots contentType body =
   { status: 200
   , headers: securityHeaders <> [ Tuple "Content-Type" contentType ] <> [ robotsCacheControl ]
-  , body: StringBody body
+  , body: body
   }
 
 okTextWith :: Array (Tuple String String) -> String -> String -> Response
 okTextWith hdrs contentType body =
   { status: 200
   , headers: securityHeaders <> [ Tuple "Content-Type" contentType ] <> hdrs
-  , body: StringBody body
+  , body: body
   }
 
 -- | 304 Not Modified response carrying security headers and validator metadata.
@@ -327,7 +304,7 @@ notModified :: Array (Tuple String String) -> Response
 notModified hdrs =
   { status: 304
   , headers: securityHeaders <> hdrs
-  , body: StringBody ""
+  , body: ""
   }
 
 -- | An HTTP error status, guaranteed to be in 400..599.
@@ -357,8 +334,12 @@ errorStatusCode n = ErrorStatus (if n >= 400 && n <= 599 then n else 500)
 -- | means a caller cannot replace the policy by passing its own
 -- | `Cache-Control` — previously it came first and was overridable.
 -- |
--- | `htmlCacheControl`'s `max-age` exists so a hover prefetch can be reused by
--- | the click. Applied to an error that is exactly wrong: a transient 502 or
+-- | `htmlCacheControl`'s `max-age` exists so a revisited document is served
+-- | from the visitor's own cache instead of the network (a back navigation is
+-- | the common case; a forward click is covered by the head-level prefetch in
+-- | ADR-021, which is a different mechanism answering a different question).
+-- | Applied to an
+-- | error that is exactly wrong: a transient 502 or
 -- | 500 would stick in the visitor's browser for ten seconds, so a retry after
 -- | the upstream recovered would still be answered from cache. Errors are the
 -- | one response class where staleness is never acceptable, because the whole
@@ -382,24 +363,24 @@ htmlErrorResponse body extraHeaders (ErrorStatus status) =
       <> [ Tuple "Content-Type" "text/html; charset=utf-8" ]
       <> extraHeaders
       <> [ errorCacheControl ]
-  , body: StringBody body
+  , body: body
   }
 
 notFound :: Response
 notFound =
-  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Not Found" }
+  { status: 404, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: "Not Found" }
 
 methodNotAllowed :: Response
 methodNotAllowed =
-  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Method Not Allowed" }
+  { status: 405, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: "Method Not Allowed" }
 
 internalError :: Response
 internalError =
-  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Internal Server Error" }
+  { status: 500, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: "Internal Server Error" }
 
 forbidden :: Response
 forbidden =
-  { status: 403, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: StringBody "Forbidden" }
+  { status: 403, headers: securityHeaders <> [ Tuple "Content-Type" "text/plain; charset=utf-8" ] <> [ errorCacheControl ], body: "Forbidden" }
 
 -- | ADR-005: mutating requests. `Sec-Fetch-Site: same-origin` is enough.
 -- | If that header is absent, `Origin` must match `baseUrl` when present;
@@ -479,7 +460,7 @@ redirectVary :: RedirectKind -> String -> Array (Tuple String String) -> Respons
 redirectVary kind location extraHeaders =
   { status: redirectStatus kind
   , headers: securityHeaders <> [ Tuple "Location" location ] <> extraHeaders <> [ redirectCachePolicy kind ]
-  , body: StringBody ""
+  , body: ""
   }
 
 -- | 429 for rate-limited POSTs, with Retry-After so well-behaved clients
@@ -492,7 +473,7 @@ tooManyRequests retryAfterSec =
       , Tuple "Retry-After" (show (Int.ceil retryAfterSec))
       , errorCacheControl
       ]
-  , body: StringBody "Too Many Requests"
+  , body: "Too Many Requests"
   }
 
 -- | Append the correlation header. Called by `serve` for EVERY response
@@ -512,98 +493,8 @@ fileResponse contentType body =
       , cdnAssetCacheControl
       , cloudflareCdnAssetCacheControl
       ]
-  , body: StringBody body
+  , body: body
   }
-
--- | Streaming response — shell arrives immediately, content streams in.
--- | Dormant (zero call sites; see App.ServerBun.streamResponseImpl's doc).
--- |
--- | Carries `Vary: datastar-request` like every other HTML response. Without
--- | it a cache could serve this full streamed document to a request that
--- | asked for an SSE patch, since the two differ only by that request header.
-streamResponse :: ReadableStream -> Response
-streamResponse stream =
-  { status: 200
-  , headers: securityHeaders <>
-      [ Tuple "Content-Type" "text/html; charset=utf-8"
-      , Tuple "Cache-Control" "no-cache"
-      , Tuple "Vary" datastarRequestHeader
-      ]
-  , body: StreamBody stream
-  }
-
--- | One `datastar-patch-elements` SSE event, morphing `#content`'s
--- | replacement in by id (Datastar's default
--- | merge strategy — no `mode`/`selector` line needed since the fragment
--- | carries its own `id="content"`). Pohjola's Html renderer never emits
--- | embedded newlines in a rendered fragment (verified: every rendered
--- | fragment this session has been one continuous line), so the SSE `data:`
--- | line doesn't need per-line splitting for a multi-line payload.
--- | Delegates the actual framing to `App.Datastar.Protocol.frameSsePatch` —
--- | the single source of truth this format has to stay in sync with: the
--- | same module's `parseNavResponse` is compiled to browser JS and inlined
--- | into the shell-router script (`App.Layout.Scripts`) to parse this exact
--- | shape back out of a popstate re-fetch. One PureScript source, two
--- | compiled targets, instead of the marker string living as two
--- | independent hand-typed literals that could silently drift apart.
-datastarPatchElementsEvent :: String -> String
-datastarPatchElementsEvent = frameSsePatch
-
--- | Wraps an already-built SSE event body in the ReadableStream + headers a
--- | Datastar `@get` action expects: `text/event-stream`, `patchCacheControl`
--- | (`private, max-age=180` — no nonce on this body), a strong ETag of the
--- | event bytes (RFC 9110: quoted, not `W/`; wyhash of those bytes — a cache
--- | validator needs distribution against accidental collisions, not
--- | cryptographic collision-resistance; `sha256Hex` stays reserved for
--- | security-sensitive hashing, e.g. `App.Auth`), and `Vary` on
--- | `datastar-request`. Hover, click, and popstate share one GET identity
--- | (`?datastar={}`); this policy is what makes that identity reusable. See
--- | `e2e/prefetch-cache.spec.js`.
-sseEventResponse :: String -> Effect Response
-sseEventResponse = sseEventResponseMatching Nothing
-
--- | Same as `sseEventResponse`, but a matching `If-None-Match` becomes 304.
--- | Datastar only applies a patch when `status === 200`; the browser HTTP
--- | cache turns a revalidated 304 into a cached 200 before JS sees it.
--- | Direct clients (Playwright `request.get`, curl) observe the 304.
-sseEventResponseMatching :: Maybe String -> String -> Effect Response
-sseEventResponseMatching ifNoneMatch eventBody = do
-  let
-    etagHex = wyhash eventBody
-    etag = "\"" <> etagHex <> "\""
-  if ifNoneMatch == Just etag then
-    pure $ notModified
-      [ Tuple "ETag" etag
-      , patchCacheControl
-      , Tuple "Vary" datastarRequestHeader
-      ]
-  else do
-    stream <- sseEventStreamImpl eventBody
-    pure
-      { status: 200
-      , headers: securityHeaders <>
-          [ Tuple "Content-Type" "text/event-stream"
-          , patchCacheControl
-          , Tuple "ETag" etag
-          , Tuple "Vary" datastarRequestHeader
-          ]
-      , body: StreamBody stream
-      }
-
--- | One-shot SSE with `no-store`: statusful banners and error-shaped patches.
--- | Still HTTP 200 (Datastar will not morph a 4xx/5xx — ADR-015).
-sseNoStoreEventResponse :: String -> Effect Response
-sseNoStoreEventResponse eventBody = do
-  stream <- sseEventStreamImpl eventBody
-  pure
-    { status: 200
-    , headers: securityHeaders <>
-        [ Tuple "Content-Type" "text/event-stream"
-        , errorCacheControl
-        , Tuple "Vary" datastarRequestHeader
-        ]
-    , body: StreamBody stream
-    }
 
 -- ============================================================================
 -- Server
@@ -645,17 +536,10 @@ serve port staticRoot handler = do
         let
           finalResponse = withRequestId rid (withCsp nonce response)
           rawResp =
-            let
-              bodyData = case finalResponse.body of
-                StringBody s -> { bodyValue: s, bodyTag: "StringBody", bodyStream: unsafeToForeign (Nothing :: Maybe Unit) }
-                StreamBody stream -> { bodyValue: "", bodyTag: "StreamBody", bodyStream: unsafeToForeign stream }
-            in
-              { status: finalResponse.status
-              , headers: finalResponse.headers
-              , bodyValue: bodyData.bodyValue
-              , bodyTag: bodyData.bodyTag
-              , bodyStream: bodyData.bodyStream
-              }
+            { status: finalResponse.status
+            , headers: finalResponse.headers
+            , bodyValue: finalResponse.body
+            }
         liftEffect $ runEffectFn1 respond rawResp
   serveImpl port staticRoot callback
   AppLog.log Info "server-started" [ Tuple "port" (show port) ]

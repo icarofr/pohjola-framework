@@ -52,10 +52,16 @@ routes into template slot records only.
 | Pattern | Exemplar | Template |
 |---|---|---|
 | Landing | `Home/View.purs` | `Landing` |
-| Hub / links | `Contact/View.purs` | `Hub` |
+| Hub / links | `Guarantees/View.purs` | `Hub` |
 | Editorial | `About/View.purs` | `Editorial` |
-| List | `Posts/View.purs` (list) | `Feed` |
-| Article detail | `Posts/View.purs` (detail) | `Article` |
+| List | none in the tree — `Feed.purs` is the reference | `Feed` |
+| Article detail | none in the tree — `Article.purs` is the reference | `Article` |
+| Fixtures / schedule | none in the tree — `Schedule.purs` is the reference | `Schedule` |
+
+*(Table corrected by ADR-017's pass: the `Contact`/`Posts`/`Fixtures` features
+this ADR originally cited were removed from the framework, so the inner-page
+rows now name a real exemplar or say plainly that the template is the
+reference.)*
 
 ### Enforcement ladder
 
@@ -66,7 +72,7 @@ routes into template slot records only.
 | `make gate` | `Test.Gate` | Fast structural checks |
 | `make test` | `PolicySpec`, `TemplateContractSpec`, `ShellSpec` | Markers, reference pages, shell |
 | `make design-policy` | generator + `verify-theme.js` | Scaffold boundary + CSS primary |
-| `ContractSpec` | CSP, Alpine, security headers | Security / runtime |
+| `ContractSpec` | CSP (nonce + `'self'`, no `unsafe-eval`), document shape, security headers | Security / runtime |
 
 ### Explicit non-goals
 

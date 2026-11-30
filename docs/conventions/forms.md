@@ -21,9 +21,12 @@ duplicate them.
   that hierarchy before wiring one back in.
 - **Parsing** — `Data.FormURLEncoded.decode`. Use this, not hand-rolled
   parsing.
-- **Status banners** — `?status=success|error|subscribed` rendered via
-  SiteShell / `maybeStatusBanner` with `data-form-status` + localized
-  `statusText` (status is applied when `renderPage` wraps the body).
+- **Status banners** — `?status=success|error|subscribed` rendered by
+  `App.Layout.Shell` (`statusBanner`, `data-form-status`) from the `status`
+  field of `ShellProps` plus a localized `statusText`. The server reads it from
+  the query string in `pageRenderer`'s `RenderCtx`; `App.Browser.Entry` re-derives
+  the same banner from `?status=` so hydration compares equal. A page renderer
+  never takes a `FormStatus` argument — document chrome owns document state.
 
 ## Visible form UI (`PageTemplate` Form)
 
@@ -55,7 +58,9 @@ wants one, not assumed here.
 1. Extend `App.Form` with a new `decodeX` following `decodeContact` /
    `decodeNewsletter` (Submission sum + decoder + field-name record + API
    path constant).
-2. Add a handler in `Main.purs` following the existing ones.
+2. Add the POST branch in `App.Main` following the existing ones — a
+   body-reading branch must call `App.Server.sameOriginOk` first (ADR-005) or
+   `make gate` fails.
 3. In the feature `View.purs`, call `renderPage` with
    `Form { title, subtitle, breadcrumbs, action, submitLabel, fields }`.
    Map fields with `FormText` / `FormEmail` / `FormTextarea` from

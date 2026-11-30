@@ -3,7 +3,7 @@
  * Auto-wiring Feature Scaffolder (inspired by IHP code generators).
  *
  * Scaffolds feature directory structure and optionally auto-wires the feature into
- * Data.Route, App.Main, and Data.I18n with zero manual edits.
+ * Data.Route, App.Page, and Data.I18n with zero manual edits.
  *
  * Usage:
  *   bun scripts/auto-scaffold.js --name=Team [--type=static|data] [--slug-fr=equipe] [--slug-pt=equipe] [--wire]
@@ -66,21 +66,28 @@ if (await exists(featureDir)) {
 if (type === "static") {
   await writeText(
     `${featureDir}/Page.purs`,
-    `-- | ${name} page — entry point
-module App.Features.${name}.Page where
+    `-- | ${name} page — entry point (ADR-017).
+-- |
+-- | The page body for this route and nothing else: document chrome belongs to
+-- | \`App.Layout.Page\`, so this returns the content the shell wraps.
+-- |
+-- | \`Aff (Either AppError Html)\` is the uniform feature shape: \`App.Page\`
+-- | keeps one arm per route, and a static route simply resolves right away
+-- | instead of fetching. A \`Left\` is a fetch that failed; there is nothing
+-- | to fail at here.
+module App.Features.${name}.Page (render) where
+
+import Prelude
 
 import App.Error (AppError)
 import App.Features.${name}.View (render${name})
-import App.Form (FormStatus)
 import App.Html (Html)
-import App.Layout.Page (staticPage)
-import Data.Either (Either)
+import Data.Either (Either(..))
 import Data.I18n (Lang)
-import Data.Maybe (Maybe)
 import Effect.Aff (Aff)
 
-render :: Lang -> Maybe FormStatus -> Aff (Either AppError Html)
-render lang status = staticPage (render${name} lang status)
+render :: Lang -> Aff (Either AppError Html)
+render lang = pure (Right (render${name} lang))
 `
   );
 
@@ -89,7 +96,6 @@ render lang status = staticPage (render${name} lang status)
     `-- | ${name} page view — fills Editorial template slots only.
 module App.Features.${name}.View where
 
-import App.Form (FormStatus)
 import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
@@ -105,9 +111,9 @@ import Data.I18n (Lang, dict)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route(..))
 
-render${name} :: Lang -> Maybe FormStatus -> Html
-render${name} lang status =
-  renderPage lang ${name} status (Editorial (pageSlots lang))
+render${name} :: Lang -> Html
+render${name} lang =
+  renderPage lang ${name} (Editorial (pageSlots lang))
 
 pageSlots :: Lang -> EditorialSlots
 pageSlots lang =
@@ -196,8 +202,12 @@ fetch${name} cfg id = fetchJson (cfg.postsApiBase <> "/posts/" <> show id)
 
   await writeText(
     `${featureDir}/Page.purs`,
-    `-- | ${name} page — entry point with async data fetching.
-module App.Features.${name}.Page (renderList, renderDetail) where
+    `-- | ${name} page — entry point with async data fetching (ADR-017).
+-- |
+-- | The fetch stays here, not in the view: a \`View.purs\` is a pure
+-- | \`Lang -> Html\` so it can be rendered from a cached tree, and a \`Left\`
+-- | from the service becomes a \`Left\` here rather than a half-built page.
+module App.Features.${name}.Page (renderDetail, renderList) where
 
 import Prelude
 
@@ -205,25 +215,23 @@ import App.Config (Config)
 import App.Error (AppError)
 import App.Features.${name}.Service (fetch${name}, fetch${name}s)
 import App.Features.${name}.View (render${name}Detail, render${name}Error, render${name}List)
-import App.Form (FormStatus)
 import App.Html (Html)
 import Data.Either (Either(..))
 import Data.I18n (Lang)
-import Data.Maybe (Maybe)
 import Effect.Aff (Aff)
 
-renderList :: Config -> Lang -> Maybe FormStatus -> Aff (Either AppError Html)
-renderList cfg lang status = do
+renderList :: Config -> Lang -> Aff (Either AppError Html)
+renderList cfg lang = do
   result <- fetch${name}s cfg
   pure case result of
-    Right items -> Right (render${name}List lang status items)
-    Left _ -> Right (render${name}Error lang status)
+    Right items -> Right (render${name}List lang items)
+    Left _ -> Right (render${name}Error lang)
 
-renderDetail :: Config -> Lang -> Int -> Maybe FormStatus -> Aff (Either AppError Html)
-renderDetail cfg lang id status = do
+renderDetail :: Config -> Lang -> Int -> Aff (Either AppError Html)
+renderDetail cfg lang id = do
   result <- fetch${name} cfg id
   pure case result of
-    Right item -> Right (render${name}Detail lang status item)
+    Right item -> Right (render${name}Detail lang item)
     Left err -> Left err
 `
   );
@@ -231,12 +239,11 @@ renderDetail cfg lang id status = do
   await writeText(
     `${featureDir}/View.purs`,
     `-- | ${name} feature views — Feed and Article templates.
-module App.Features.${name}.View where
+module App.Features.${name}.View (render${name}Detail, render${name}Error, render${name}List) where
 
 import Prelude
 
 import App.Features.${name}.Types (${name}, ${lower}Body, ${lower}Id, ${lower}Title)
-import App.Form (FormStatus)
 import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
@@ -247,16 +254,15 @@ import App.Ui.Templates.Types
   , feedSlots
   )
 import Data.I18n (Lang, dict)
-import Data.Maybe (Maybe)
 import Data.Route (Route(..))
 
-render${name}List :: Lang -> Maybe FormStatus -> Array ${name} -> Html
-render${name}List lang status items =
+render${name}List :: Lang -> Array ${name} -> Html
+render${name}List lang items =
   let
     d = (dict lang).${lower}
     nav = (dict lang).nav
   in
-    renderPage lang ${name} status
+    renderPage lang ${name}
       ( Feed
           ( feedSlots
               d.heading
@@ -268,15 +274,15 @@ render${name}List lang status items =
           )
       )
 
-render${name}Detail :: Lang -> Maybe FormStatus -> ${name} -> Html
-render${name}Detail lang status item =
+render${name}Detail :: Lang -> ${name} -> Html
+render${name}Detail lang item =
   let
     d = (dict lang).${lower}
     nav = (dict lang).nav
     idNum = ${lower}Id item
     title = ${lower}Title item
   in
-    renderPage lang ${name} status
+    renderPage lang ${name}
       ( Article
           { metaTag: d.heading <> " #" <> show idNum
           , title
@@ -291,9 +297,8 @@ render${name}Detail lang status item =
           }
       )
 
-render${name}Error :: Lang -> Maybe FormStatus -> Html
-render${name}Error lang status =
-  render${name}List lang status []
+render${name}Error :: Lang -> Html
+render${name}Error lang = render${name}List lang []
 
 toCard :: Lang -> ${name} -> FeedCard
 toCard lang item =
@@ -324,7 +329,7 @@ const requireMarker = (content, marker, file, description) => {
 // --- 2. Auto-wiring ---------------------------------------------------------
 
 if (wire) {
-  console.log(`⚡ Auto-wiring ${name} across Data.Route, App.Main, and Data.I18n...`);
+  console.log(`⚡ Auto-wiring ${name} across Data.Route, App.Page, and Data.I18n...`);
 
   // A. Update src/Data/Route.purs
   let routeContent = await readText("src/Data/Route.purs");
@@ -365,61 +370,44 @@ if (wire) {
   routeContent = wireRouteCodecs(routeContent, name, { en: slugEn, fr: slugFr, pt: slugPt });
   routeContent = wireCanonicalRoute(routeContent, name);
 
-  // routeMeta — one arm covers the static/dynamic caching decision
-  // (staticRoutes derives from isStatic) and sitemap inclusion.
+  // routeFacts — one arm per route, carrying every per-route fact.
   //
-  // The new arm's record is CLONED from the last existing arm's own text,
-  // not a hardcoded literal: RouteMeta is a closed record, so whoever adds
-  // or removes a field must already have updated every existing arm to
-  // compile — meaning the last arm always reflects the type's current
-  // shape. A hardcoded template here has no such guarantee, and drifting
-  // out of sync with RouteMeta silently is exactly the failure that hit
-  // this field twice before (see 05591c8, and the earlier articleSlots
-  // incident): a field removed from the real type, but the generator kept
-  // writing it into every new route until spago build failed downstream.
+  // This used to be three separate insertions (routeMeta's record, routeTitle's
+  // arm, and a clone of each in App.Layout.Head/Seo). They converged into one
+  // total match, so the generator writes ONE arm and derives nothing.
+  //
+  // The arm is generated field-by-field rather than cloned from the last arm,
+  // because `RouteFacts` fields include `Lang -> String` functions whose text
+  // cannot be substituted safely: a naive clone would give the new route the
+  // previous route's title and description, which compiles and is wrong.
   routeContent = routeContent.replace(
-    /routeMeta = case _ of\s*\n([\s\S]*?)(\n\n)/,
+    /routeFacts = case _ of\s*\n([\s\S]*?)(\n\n)/,
     (match, p1, p2) => {
       if (p1.includes(`${name} ->`)) return match;
-      const armRe = /\w+\s*->\s*\{([^}]*)\}/g;
-      let lastArm = null;
-      for (let m; (m = armRe.exec(p1)) !== null; ) lastArm = m;
-      if (!lastArm) {
-        throw new Error(
-          "routeMeta: could not find an existing arm to clone the record shape from — is routeMeta empty?"
-        );
-      }
-      if (!/isStatic:\s*(true|false)/.test(lastArm[1])) {
-        throw new Error(
-          "routeMeta: the last existing arm has no `isStatic` field — RouteMeta's shape has changed in a way this generator no longer understands. Update this insertion (and its isStatic substitution) to match."
-        );
-      }
       const isStatic = type === "static" ? "true" : "false";
-      const clonedFields = lastArm[1].replace(/isStatic:\s*(true|false)/, `isStatic: ${isStatic}`);
-      const trimmed = p1.endsWith("\n") ? p1 : `${p1}\n`;
-      return `routeMeta = case _ of\n${trimmed}  ${name} -> {${clonedFields}}\n${p2}`;
+      const inSitemap = isStatic;
+      const arm = [
+        `  ${name} ->`,
+        `    { isStatic: ${isStatic}`,
+        `    , inSitemap: ${inSitemap}`,
+        `    , title: \\lang -> (dict lang).nav.${lower} <> " - " <> (dict lang).common.siteTitle`,
+        `    , description: \\lang -> (dict lang).seo.${lower}Description`,
+        `    }`,
+      ].join("\n");
+      return `routeFacts = case _ of\n${p1.trimEnd()}\n${arm}${p2}`;
     }
   );
 
-  // allRoutes
-  routeContent = routeContent.replace(
-    /allRoutes = \[([\s\S]*?)\]/,
-    (match, p1) => {
-      if (p1.includes(name)) return match;
-      return `allRoutes = [${p1.trim()}, ${name} ]`;
-    }
-  );
-
-  // routeTitle — clone whichever live shape this tree has.
-  routeContent = wireRouteTitle(routeContent, name, lower);
+  // `allRoutes` is NOT rewritten here: it is derived from `BoundedEnum Route`,
+  // so a new constructor enumerates itself. `routeTitle` is NOT rewritten
+  // either: it is a projection of `routeFacts`, so the arm above carries it.
 
   await writeText("src/Data/Route.purs", routeContent);
   for (const marker of [
     `| ${name}`,
     `${name} -> "${name}"`,
     `"${name}": "${slugEn}"`,
-    `${name} -> { isStatic: `,
-    `allRoutes = [`,
+    `${name} ->\n    { isStatic: `,
   ]) requireMarker(routeContent, marker, "src/Data/Route.purs", `Route marker ${marker}`);
   if (slugFr !== slugEn && /routeCodec Fr =/.test(routeContent)) {
     requireMarker(routeContent, `"${name}": "${slugFr}"`, "src/Data/Route.purs", `Route marker "${name}": "${slugFr}"`);
@@ -427,72 +415,94 @@ if (wire) {
   if (slugPt !== slugEn && /routeCodec Pt =/.test(routeContent)) {
     requireMarker(routeContent, `"${name}": "${slugPt}"`, "src/Data/Route.purs", `Route marker "${name}": "${slugPt}"`);
   }
-  if (!titleWired(routeContent, name, lower)) {
-    throw new Error(`Auto-wiring failed: Route marker ${name} -> nav.${lower} was not inserted in src/Data/Route.purs.`);
+  if (!routeContent.includes(`(dict lang).nav.${lower}`)) {
+    throw new Error(`Auto-wiring failed: routeFacts title for ${name} was not inserted in src/Data/Route.purs.`);
   }
-  const allRoutesLine = routeContent.match(/allRoutes = \[[^\n]*\n?/);
-  if (!allRoutesLine || !allRoutesLine[0].includes(name)) throw new Error(`Auto-wiring failed: allRoutes was not updated in src/Data/Route.purs.`);
   const expectedIsStatic = type === "static" ? "true" : "false";
-  if (!routeContent.includes(`${name} -> { isStatic: ${expectedIsStatic},`)) {
-    throw new Error(`Auto-wiring failed: routeMeta's isStatic for ${name} was not set to ${expectedIsStatic} in src/Data/Route.purs.`);
+  if (!routeContent.includes(`${name} ->\n    { isStatic: ${expectedIsStatic}`)) {
+    throw new Error(`Auto-wiring failed: routeFacts' isStatic for ${name} was not set to ${expectedIsStatic} in src/Data/Route.purs.`);
   }
   console.log("  ✓ Updated src/Data/Route.purs");
 
-  // B. Update src/App/Main.purs
-  let mainContent = await readText("src/App/Main.purs");
+  // B. Update src/App/Page.purs — the route→view dispatch both renderers use.
+  //
+  // Two total matches live here and both have to grow an arm (ADR-017):
+  //
+  //   renderRoute  — pure, the tree the browser hydrates
+  //   pageRenderer — effectful, what the server calls
+  //
+  // Neither `App.Main` nor the browser entry has a route case any more, so a
+  // new route is wired once and the compiler enforces the rest.
+  let pageContent = await readText("src/App/Page.purs");
 
-  const importLine =
-    type === "data"
-      ? `import App.Features.${name}.Page (renderList) as ${name}`
-      : `import App.Features.${name}.Page (render) as ${name}`;
+  const pageImport = `import App.Features.${name}.Page as ${name}Page`;
+  const viewImport = `import App.Features.${name}.View as ${name}View`;
 
-  if (!mainContent.includes(importLine)) {
-    mainContent = mainContent.replace(
-      /(import App\.Features\.[\s\S]*?Page.*?\n)/,
-      `$1${importLine}\n`
-    );
-  }
-
-  // Data pages need Config. While every route is static, pageRenderer binds
-  // `_cfg` so the unused-name warning stays quiet; the first TYPE=data wire
-  // promotes it back to `cfg` so `renderList cfg` is in scope.
-  if (type === "data") {
-    mainContent = mainContent.replace(
-      /pageRenderer _cfg route lang status =/,
-      "pageRenderer cfg route lang status =",
-    );
-  }
-
-  const renderCase =
-    type === "data"
-      ? `  ${name} -> ${name}.renderList cfg lang status`
-      : `  ${name} -> ${name}.render lang status`;
-
-  if (!mainContent.includes(renderCase)) {
-    const pageRendererRe =
-      /(pageRenderer _?cfg route lang status = case route of\n)([\s\S]*?)(\n\n-- \| Everything)/;
-    if (pageRendererRe.test(mainContent)) {
-      mainContent = mainContent.replace(pageRendererRe, (match, header, cases, footer) => {
-        if (cases.includes(renderCase)) return match;
-        const trimmed = cases.endsWith("\n") ? cases : `${cases}\n`;
-        return `${header}${trimmed}${renderCase}\n${footer}`;
-      });
-    } else {
-      mainContent = mainContent.replace(
-        /(pageRenderer :: Config -> Route -> Lang -> Maybe FormStatus -> Aff \(Either AppError Html\)\s*\npageRenderer _?cfg route lang status = case route of\s*\n[\s\S]*?PostDetail.*?\n)/,
-        (match) => `${match}${renderCase}\n`
+  for (const line of [pageImport, viewImport]) {
+    if (!pageContent.includes(line)) {
+      pageContent = pageContent.replace(
+        /(import App\.Features\.[^\n]*\n)(?!import App\.Features)/,
+        `$1${line}\n`
       );
     }
   }
 
-  // handleRoute/fragmentHtml no longer have per-route cases — both dispatch
-  // on `isStaticRoute ctx.route`, derived from Data.Route's routeMeta table
-  // (set above), so a new route needs no wiring here at all.
+  // The pure tree the browser hydrates. A data-backed feature cannot produce
+  // it (its content depends on a fetch), so its route gets the feature's empty
+  // state — the same tree `renderList` renders when the service returns no
+  // items, which keeps hydration byte-identical to a real response.
+  const renderRouteCase =
+    type === "data"
+      ? `  ${name} -> ${name}View.render${name}Error lang`
+      : `  ${name} -> ${name}View.render${name} lang`;
 
-  await writeText("src/App/Main.purs", mainContent);
-  requireMarker(mainContent, importLine, "src/App/Main.purs", "feature import");
-  requireMarker(mainContent, renderCase, "src/App/Main.purs", "pageRenderer case");
-  console.log("  ✓ Updated src/App/Main.purs");
+  if (!pageContent.includes(renderRouteCase)) {
+    pageContent = pageContent.replace(
+      // A *capturing* `(\n\n|$)`, not a lookahead: with a lookahead the
+      // fourth callback argument is the match offset, not the trailing text,
+      // and `$` there silently appended a character count to the last arm.
+      /(renderRoute route lang = case route of\n)([\s\S]*?)(\n\n|$)/,
+      (match, header, cases, footer) => {
+        if (cases.includes(renderRouteCase.trim())) return match;
+        const trimmed = cases.endsWith("\n") ? cases : `${cases}\n`;
+        return `${header}${trimmed}${renderRouteCase}${footer === "" ? "\n" : footer}`;
+      }
+    );
+  }
+
+  // Data pages need Config, so the binding is `cfg` for them and `_cfg` while
+  // every route is static (an unused argument is a compiler warning here).
+  const pageRenderCase =
+    type === "data"
+      ? `  ${name} -> ${name}Page.renderList cfg lang`
+      : `  ${name} -> ${name}Page.render lang`;
+
+  if (!pageContent.includes(pageRenderCase)) {
+    pageContent = pageContent.replace(
+      // `$` as the second alternative, not only the blank line: `pageRenderer`
+      // is the last declaration in the module, so the case block can end at
+      // EOF with a single trailing newline and no blank line after it.
+      /(pageRenderer (?:_?cfg) _ctx route lang = case route of\n)([\s\S]*?)(\n\n|$)/,
+      (match, header, cases, footer) => {
+        if (cases.includes(pageRenderCase.trim())) return match;
+        const trimmed = cases.endsWith("\n") ? cases : `${cases}\n`;
+        return `${header}${trimmed}${pageRenderCase}${footer === "" ? "\n" : footer}`;
+      }
+    );
+    if (type === "data") {
+      pageContent = pageContent.replace(
+        /pageRenderer _cfg _ctx route lang =/,
+        "pageRenderer cfg _ctx route lang ="
+      );
+    }
+  }
+
+  await writeText("src/App/Page.purs", pageContent);
+  requireMarker(pageContent, pageImport, "src/App/Page.purs", "feature Page import");
+  requireMarker(pageContent, viewImport, "src/App/Page.purs", "feature View import");
+  requireMarker(pageContent, renderRouteCase, "src/App/Page.purs", "renderRoute case");
+  requireMarker(pageContent, pageRenderCase, "src/App/Page.purs", "pageRenderer case");
+  console.log("  ✓ Updated src/App/Page.purs");
 
   // C. Update src/Data/I18n.purs
   let i18nContent = await readText("src/Data/I18n.purs");
@@ -518,10 +528,11 @@ if (wire) {
   const liveLangs = langTagsFromI18n(i18nContent);
   i18nContent = wireI18nLangs(i18nContent, name, lower, liveLangs);
 
-  const headPreview = await readText("src/App/Layout/Head.purs");
-  const headUsesSeoDescriptions =
-    /d\.seo\.\w+Description/.test(headPreview) && !/PostDetail _ ->/.test(headPreview);
-  if (headUsesSeoDescriptions && !i18nContent.includes(`${lower}Description :: String`)) {
+  // `routeFacts` reads the dictionary's `seo` record for a route's meta
+  // description, so the section to grow is the one that match consumes.
+  const routePreview = await readText("src/Data/Route.purs");
+  const routeFactsUsesSeo = /description: \\lang -> \(dict lang\)\.seo\.\w+Description/.test(routePreview);
+  if (routeFactsUsesSeo && !i18nContent.includes(`${lower}Description :: String`)) {
     // `[^}]*` rather than the lazy `[\s\S]*?` used elsewhere in this file:
     // a `seo` record has no nested braces, so matching up to the FIRST `}`
     // is exact and correct whether purs-tidy printed it multi-line or
@@ -556,131 +567,87 @@ if (wire) {
   assertI18nLangs(i18nContent, lower, liveLangs);
   console.log("  ✓ Updated src/Data/I18n.purs");
 
-  // D. Update src/App/Layout/Head.purs (seoDescription)
+  // D. `structuredData` is the one remaining exhaustive `Route` match outside
+  // Data.Route.
+  //
+  // `seoDescription` and `ogImage` were wired here too before they converged
+  // into `routeFacts`; they are projections now, so the arm inserted above
+  // already describes the new route. Only the JSON-LD *shape* still needs an
+  // arm of its own, and it stays a total match with no wildcard so a new route
+  // is a compile error until someone decides what structured data it publishes.
   let headContent = await readText("src/App/Layout/Head.purs");
-
-  // seoDescription has one language-polymorphic case expression. Insert the
-  // route once and use the generated dictionary section for both languages.
-  const headMarker = `      ${name} -> d.${lower}.body`;
-  const headSeoMarker = `      ${name} -> d.seo.${lower}Description`;
-  if (!headContent.includes(headMarker) && !headContent.includes(headSeoMarker)) {
-    const before = headContent;
-    if (!headUsesSeoDescriptions) {
-      headContent = headContent.replace(
-        /(seoDescription :: Lang -> Route -> String[\s\S]*?case route of\s*\n[\s\S]*?\n)(\s+PostDetail _ -> [^\n]*\n)/,
-        `$1$2      ${name} -> d.${lower}.body\n`
-      );
-    }
-    if (headContent === before) {
-      headContent = headContent.replace(
-        /(seoDescription :: Lang -> Route -> String[\s\S]*?case route of\n)([\s\S]*?)(\n\n--)/,
-        (match, header, cases, footer) => {
-          const seoCase = `      ${name} -> d.seo.${lower}Description\n`;
-          if (cases.includes(seoCase.trim())) return match;
-          const trimmed = cases.endsWith("\n") ? cases : `${cases}\n`;
-          return `${header}${trimmed}${seoCase}${footer}`;
-        }
-      );
-    }
-    if (headContent === before) {
-      throw new Error("Auto-wiring failed: could not find the seoDescription route case insertion point in src/App/Layout/Head.purs.");
-    }
-  }
-
-  // renderJsonLd is exhaustive on Route with no wildcard arm (closes the
-  // same "a new route silently gets no decision" gap fixed elsewhere this
-  // pass) -- a new route needs an explicit arm, defaulting to Nothing like
-  // About/Contact/Fixtures already do. Anchor on the blank line before the
-  // next function, not a specific last arm, so repeated scaffolding (two
-  // routes added in sequence) keeps matching.
-  const jsonLdCase = `  ${name} -> Nothing`;
+  const jsonLdCase = `    ${name} -> []`;
   if (!headContent.includes(jsonLdCase)) {
     const before = headContent;
     headContent = headContent.replace(
-      /(renderJsonLd baseUrl nonce lang route = case route of\n)([\s\S]*?)(\n\n)/,
+      /(structuredData baseUrl nonce lang route =\n  case route of\n)([\s\S]*?)(\n\n)/,
       (match, header, cases, footer) => {
+        if (cases.includes(jsonLdCase.trim())) return match;
         const trimmed = cases.endsWith("\n") ? cases : `${cases}\n`;
-        return `${header}${trimmed}${jsonLdCase}\n${footer}`;
+        return `${header}${trimmed}${jsonLdCase}${footer}`;
       }
     );
     if (headContent === before) {
-      throw new Error("Auto-wiring failed: could not find the renderJsonLd route case insertion point in src/App/Layout/Head.purs.");
+      throw new Error(
+        "Auto-wiring failed: could not find the structuredData route case insertion point in src/App/Layout/Head.purs."
+      );
     }
   }
-
   await writeText("src/App/Layout/Head.purs", headContent);
-  if (headContent.includes(headMarker)) {
-    requireMarker(headContent, headMarker, "src/App/Layout/Head.purs", "seoDescription route case");
-  } else {
-    requireMarker(headContent, headSeoMarker, "src/App/Layout/Head.purs", "seoDescription route case");
-  }
-  requireMarker(headContent, jsonLdCase, "src/App/Layout/Head.purs", "renderJsonLd route case");
+  requireMarker(headContent, jsonLdCase, "src/App/Layout/Head.purs", "structuredData route case");
   console.log("  ✓ Updated src/App/Layout/Head.purs");
 
   if (chrome) {
-    console.log(`⚡ Auto-wiring chrome for ${name} in DatastarShell...`);
-    let shellContent = await readText("src/App/DatastarShell.purs");
+    // Chrome is `App.Layout.Shell`'s `navEntries` list plus one `Labels` field.
+    // That is deliberately the whole seam: the desktop navbar, the mobile
+    // drawer and the footer all map over `navEntries`, so a route wired here
+    // appears in all three or in none. The retired transport needed three
+    // separate `desktopNavLink`/`mobileNavLink`/`footerLink` insertions and
+    // could drift; this cannot.
+    console.log(`⚡ Auto-wiring chrome for ${name} in App/Layout/Shell.purs...`);
+    const SHELL = "src/App/Layout/Shell.purs";
+    let shellContent = await readText(SHELL);
     const labelField = `${lower}Label`;
 
-    // Anchor on the record's closing brace, not a specific field name —
-    // `copyright` was never actually the last field in either the type or
-    // the value (closeSidebarLabel/closeMenuLabel/closeLabel follow it), so
-    // the previous anchor never matched this file's real shape. Appending
-    // before the close is correct regardless of which fields exist or what
-    // order they're in.
     if (!shellContent.includes(`${labelField} :: String`)) {
       shellContent = shellContent.replace(
-        /(type ShellLabels\s*=\s*\{[\s\S]*?\n)(  \})/,
-        `$1  , ${labelField} :: String\n$2`,
+        /(type Labels =\n  \{[\s\S]*?)(\n  \})/,
+        `$1\n  , ${labelField} :: String$2`,
       );
+      if (!shellContent.includes(`${labelField} :: String`)) {
+        throw new Error(
+          `Auto-wiring failed: could not find the \`type Labels\` insertion point in ${SHELL}.`,
+        );
+      }
       shellContent = shellContent.replace(
-        /(shellLabels lang =[\s\S]*?\n)(    \})/,
-        `$1    , ${labelField}: d.nav.${lower}\n$2`,
+        /(labelsFor lang =\n[\s\S]*?)(\n    \})/,
+        `$1\n    , ${labelField}: d.nav.${lower}$2`,
       );
     }
 
-    // Anchor on the LAST existing entry in each list, not a specific prior
-    // route's name — a hardcoded anchor (the previous version matched only
-    // "Contact") breaks the moment that route is renamed or removed, which
-    // is exactly what happened in the clean-sheet rebuild (see
-    // .scratch/clean-sheet-homepage/, ticket 02). `(?:...)*` consumes every
-    // already-wired entry so a fresh scaffold run always appends after
-    // whichever route was wired most recently, in any site shape.
-    const desktopLine = `                , desktopNavLink lang route ${name} labels.${labelField}`;
-    if (!shellContent.includes(desktopLine)) {
+    const navLine = `  , { route: ${name}, label: labels.${labelField} }`;
+    if (!shellContent.includes(navLine.trim())) {
+      const before = shellContent;
       shellContent = shellContent.replace(
-        /(\[ desktopNavLink lang route \w+ labels\.\w+Label\n(?:\s*, desktopNavLink lang route \w+ labels\.\w+Label\n)*)(\s*\])/,
-        `$1${desktopLine}\n$2`,
+        /(navEntries labels =\n  \[[\s\S]*?)(\n  \])/,
+        `$1\n${navLine}$2`,
       );
+      if (shellContent === before) {
+        throw new Error(
+          `Auto-wiring failed: could not find \`navEntries\` in ${SHELL}.`,
+        );
+      }
     }
 
-    const mobileLine = `            , mobileNavLink lang route ${name} labels.${labelField}`;
-    if (!shellContent.includes(mobileLine)) {
-      shellContent = shellContent.replace(
-        /((?:\[ |, )mobileNavLink lang route \w+ labels\.\w+Label\n(?:\s*, mobileNavLink lang route \w+ labels\.\w+Label\n)*)/,
-        `$1${mobileLine}\n`,
-      );
-    }
-
-    const footerLine = `        , footerLink lang route ${name} labels.${labelField}`;
-    if (!shellContent.includes(footerLine)) {
-      shellContent = shellContent.replace(
-        /(\[ footerLink lang route \w+ labels\.\w+Label\n(?:\s*, footerLink lang route \w+ labels\.\w+Label\n)*)(\s*\])/,
-        `$1${footerLine}\n$2`,
-      );
-    }
-
-    await writeText("src/App/DatastarShell.purs", shellContent);
+    await writeText(SHELL, shellContent);
     for (const marker of [
       `${labelField} :: String`,
       `${labelField}: d.nav.${lower}`,
-      desktopLine.trim(),
-      mobileLine.trim(),
-      footerLine.trim(),
+      navLine.trim(),
     ]) {
-      requireMarker(shellContent, marker, "src/App/DatastarShell.purs", `chrome ${marker}`);
+      requireMarker(shellContent, marker, SHELL, `chrome ${marker}`);
     }
-    console.log("  ✓ Updated src/App/DatastarShell.purs (chrome)");
+    console.log(`  ✓ Updated ${SHELL} (chrome: navEntries + Labels)`);
   }
 
   // Format code
