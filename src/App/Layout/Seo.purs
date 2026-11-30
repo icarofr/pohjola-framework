@@ -18,6 +18,7 @@ import App.Layout.Head (SeoInput)
 import App.Layout.Styles (stylesCss)
 import Data.Content (siteInfo)
 import Data.I18n (Lang(..), htmlLang)
+import Data.Maybe (Maybe(..))
 import Data.Route (Route, canonicalRoute, routeFacts, routeTitle, routeUrl)
 import Data.Route as Route
 import Solid.JSX (JSX)
@@ -29,11 +30,13 @@ seoInput baseUrl lang route =
   , title: routeTitle lang route
   , canonicalUrl: canonicalHref baseUrl lang route
   , ogType: "website"
-  , ogImage: baseUrl <> ogImage route
+  , ogImage: map ((<>) baseUrl) (ogImage route)
   , ogLocale: ogLocale lang
   , ogSiteName: siteInfo.title
   , alternates: alternates baseUrl route
-  , twitterCard: "summary_large_image"
+  , twitterCard: case ogImage route of
+      Nothing -> "summary"
+      Just _ -> "summary_large_image"
   }
   where
   alternates _ canonical =
@@ -93,13 +96,17 @@ inlineCss input = if input.css == "" then stylesCss else input.css
 seoDescription :: Lang -> Route -> String
 seoDescription lang route = (routeFacts route).description lang
 
--- | Social preview still. The framework checkout ships no site photography,
--- | so this falls back to the theme colour as an absolute URL rather than
--- | naming a `/images/stay/...` path that does not exist here. An app that has
--- | its own stills overrides it; a `routeFacts` field is the intended place
--- | once one exists.
-ogImage :: Route -> String
-ogImage _ = ""
+-- | Social preview still.
+-- |
+-- | `Maybe`, not a sentinel, and `Nothing` on every route: this framework
+-- | checkout ships its three illustrations under `/images/service-*.svg` but
+-- | no social card. An empty *string* would still be emitted, so every page
+-- | would advertise `<meta property="og:image" content="https://host">` —
+-- | an absolute URL that is not an image, which a crawler either drops or
+-- | fetches and rejects. The honest answer is that there is none, so the meta
+-- | tag is absent until an app names one (`App.Layout.Head.seoHead`).
+ogImage :: Route -> Maybe String
+ogImage _ = Nothing
 
 ogLocale :: Lang -> String
 ogLocale Pt = "pt_BR"

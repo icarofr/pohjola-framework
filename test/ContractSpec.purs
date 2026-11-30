@@ -333,6 +333,26 @@ spec = do
       let hostile = htmlErrorResponse "x" [ Tuple "Cache-Control" "public, max-age=3600" ] (errorStatusCode 500)
       lastHeaderValue "Cache-Control" hostile `shouldEqual` Just "no-store"
 
+  describe "social card metadata is absent when there is no card" do
+    -- A framework checkout ships no social card. The tag must then be absent,
+    -- not present with an empty or host-only `content`: a crawler that sees
+    -- `<meta property="og:image" content="https://host">` either drops it or
+    -- fetches an HTML page as an image. An empty string is what the first
+    -- version of this emitted, which is indistinguishable from an oversight.
+    it "no page advertises an og:image or twitter:image" do
+      for_ staticRoutes \route -> do
+        html <- renderStaticPage route En
+        html `StrAssert.shouldNotContain` "property=\"og:image\""
+        html `StrAssert.shouldNotContain` "name=\"twitter:image\""
+
+    -- `summary_large_image` asks X to render a card the page did not provide,
+    -- so it degrades to a bare link anyway. The card kind is derived from the
+    -- image, not declared beside it.
+    it "twitter:card is the plain summary, not the large-image one" do
+      html <- renderStaticPage Home En
+      html `StrAssert.shouldContain` "content=\"summary\" name=\"twitter:card\""
+      html `StrAssert.shouldNotContain` "summary_large_image"
+
   describe "nonce-bearing HTML is never shared-cached (W6)" do
     it "okWith carries Cache-Control: private" do
       cacheControl (okWith [] "<p>x</p>") `shouldEqual` Just "private, max-age=10"

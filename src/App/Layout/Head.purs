@@ -67,9 +67,10 @@ type SeoInput =
   , title :: String
   , canonicalUrl :: String
   , ogType :: String
-  , ogImage :: String
   , ogLocale :: String
   , ogSiteName :: String
+  -- | The social card, when the site has one.
+  , ogImage :: Maybe String
   , alternates :: Array { hreflang :: String, href :: String }
   , twitterCard :: String
   }
@@ -92,19 +93,30 @@ seoHead seo =
   , H.link { rel: "canonical", href: seo.canonicalUrl }
   ]
     <> map (\alt -> H.link { rel: "alternate", hreflang: alt.hreflang, href: alt.href }) seo.alternates
+    <> [ H.link { rel: "icon", href: "/favicon.svg" } ]
     <>
-      [ H.link { rel: "icon", href: "/favicon.svg" }
-      , Attrs.metaProperty { property: "og:type", content: seo.ogType }
+      [ Attrs.metaProperty { property: "og:type", content: seo.ogType }
       , Attrs.metaProperty { property: "og:title", content: seo.title }
       , Attrs.metaProperty { property: "og:description", content: seo.description }
       , Attrs.metaProperty { property: "og:url", content: seo.canonicalUrl }
       , Attrs.metaProperty { property: "og:site_name", content: seo.ogSiteName }
       , Attrs.metaProperty { property: "og:locale", content: seo.ogLocale }
-      , Attrs.metaProperty { property: "og:image", content: seo.ogImage }
-      , Attrs.metaName { name: "twitter:card", content: seo.twitterCard }
+      ]
+    <> imageMeta
+    <>
+      [ Attrs.metaName { name: "twitter:card", content: seo.twitterCard }
       , Attrs.metaName { name: "twitter:title", content: seo.title }
       , Attrs.metaName { name: "twitter:description", content: seo.description }
-      , Attrs.metaName { name: "twitter:image", content: seo.ogImage }
+      ]
+  where
+  -- Both tags are branches on the same value: a site without a social card
+  -- must not advertise one, and an empty `content=""` is not the same as
+  -- absence to a crawler that tries to fetch it.
+  imageMeta = case seo.ogImage of
+    Nothing -> []
+    Just href ->
+      [ Attrs.metaProperty { property: "og:image", content: href }
+      , Attrs.metaName { name: "twitter:image", content: href }
       ]
 
 -- | In production the one compiled sheet is inlined. Dev links the file so
