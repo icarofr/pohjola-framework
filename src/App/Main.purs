@@ -18,7 +18,6 @@ import App.Error (AppError(..))
 import App.Form (FormStatus, parseFormStatus)
 import App.Migration (migrate, renderMigrationError)
 import App.Page (pageRenderer)
-import App.Html (Html)
 import App.Layout.Head (chromeFor)
 import App.Layout.Page (renderDocumentWith, renderErrorPage)
 import App.Logger as Log
@@ -37,6 +36,7 @@ import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Aff (Aff, launchAff_)
 import Effect.Class (liftEffect)
+import Solid.JSX (JSX)
 
 -- ============================================================================
 -- Router
@@ -109,7 +109,7 @@ htmlOk :: Boolean -> Array (Tuple String String) -> String -> Server.Response
 htmlOk statusful hdrs body =
   if statusful then Server.okWithNoStore hdrs body else Server.okWith hdrs body
 
-fullPage :: RequestCtx -> Maybe FormStatus -> Html -> Aff Server.Response
+fullPage :: RequestCtx -> Maybe FormStatus -> JSX -> Aff Server.Response
 fullPage ctx status html = do
   body <- liftEffect (renderDocumentWith (chromeFor ctx.cfg.pohjolaDev) status ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route html)
   pure $ htmlOk (isJust status) [ varyHeader ] body
@@ -174,7 +174,7 @@ cachedDynamicPage ctx = do
 
 -- | Lookup or render+insert for static pages. Never caches `Left` errors: a
 -- | transient failure must not become the page every later request gets.
-cachedInner :: RequestCtx -> Aff (Either AppError Html)
+cachedInner :: RequestCtx -> Aff (Either AppError JSX)
 cachedInner ctx = do
   mCached <- liftEffect $ lookupStatic ctx.cache.static ctx.route ctx.lang
   case mCached of
@@ -189,7 +189,7 @@ cachedInner ctx = do
 
 -- | Lookup or render+insert for dynamic pages. Never caches `Left` errors, for
 -- | the same reason.
-cachedInnerDynamic :: RequestCtx -> Aff (Either AppError Html)
+cachedInnerDynamic :: RequestCtx -> Aff (Either AppError JSX)
 cachedInnerDynamic ctx = do
   let key = dynamicCacheKey ctx
   mCached <- liftEffect $ lookupDynamic ctx.cache.dynamic key
@@ -217,8 +217,8 @@ dynamicCacheKey ctx = Tuple ctx.route ctx.lang
 freshPage :: RequestCtx -> Aff Server.Response
 freshPage ctx = renderThen ctx (const (pure unit))
 
--- | Render the page, hand the Html to `store` (which may cache it), respond.
-renderThen :: RequestCtx -> (Html -> Aff Unit) -> Aff Server.Response
+-- | Render the page, hand the JSX to `store` (which may cache it), respond.
+renderThen :: RequestCtx -> (JSX -> Aff Unit) -> Aff Server.Response
 renderThen ctx store = do
   result <- pageRenderer ctx.cfg { status: statusFor ctx } ctx.route ctx.lang
   case result of

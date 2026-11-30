@@ -14,7 +14,6 @@ import Effect (Effect)
 import Test.AuthSpec as AuthSpec
 import Test.ContractSpec as ContractSpec
 import Test.FormSpec as FormSpec
-import Test.Html.HtmlSpec as HtmlSpec
 import Test.I18n.I18nSpec as I18nSpec
 import Test.PolicySpec as PolicySpec
 import Test.RateLimitSpec as RateLimitSpec
@@ -26,6 +25,7 @@ import Test.LoggerSpec as LoggerSpec
 import Test.ServerSpec as ServerSpec
 import Test.TemplateContractSpec as TemplateContractSpec
 import Test.UsersSpec as UsersSpec
+import Test.View.ViewSpec as ViewSpec
 import Test.Spec.Reporter (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
 
@@ -34,7 +34,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   AuthSpec.spec
   ContractSpec.spec
   FormSpec.spec
-  HtmlSpec.spec
+  ViewSpec.spec
   RouteSpec.spec
   I18nSpec.spec
   PolicySpec.spec

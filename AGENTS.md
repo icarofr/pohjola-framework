@@ -4,7 +4,7 @@ PureScript 0.15.16 + Bun SSR **multi-page app** (ADR-021). `purs-solid` renders 
 
 ## Safety floor
 - dist/ public static; dist-server/ private bundle
-- No unescaped-HTML constructor: `innerHTML` is banned in `src/` (`Policy.Contract.bannedSubstrings`, ADR-017). Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). `App.Html` is a thin `el`/`attr` shim kept only for templates ported from the old ADT; new code does not use it, and neither path can emit a raw string.
+- No unescaped-HTML constructor: `innerHTML` is banned in `src/` (`Policy.Contract.bannedSubstrings`, ADR-017). Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). Every template, primitive, and feature view emits `JSX` this way; there is no string-tag shim left in the tree, so a view has no second vocabulary to drift into. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
 - FFI: `Policy.Contract.ffiAllowlist`. Extend `App.Bun` for new Bun primitives; do not add a module without ADR-003.
 - make gate = Policy.Law catalog needles + Policy.Contract scans. No class_ in Features. Every View.purs imports App.Ui.Templates.Render.
 - CSP pinned in ContractSpec: `script-src 'nonce-…' 'self'`. No `unsafe-eval`, no `strict-dynamic`, no `unsafe-inline`. Do not widen it.
@@ -23,8 +23,8 @@ make eval EVAL=01-add-page CHECK=1  # assertions
 - Client entry: `App.Browser.Entry` — parses `location.pathname` with `Data.Route.parseRoute`, hydrates `<body>` with `App.Layout.Shell`.
 - Document: `App.Layout.Document` (skeleton + head) wrapping `App.Layout.Shell` (chrome + `#content`).
 - Route → view seam: `App.Page` has **two** total matches over `Route`:
-  - `renderRoute :: Route -> Lang -> Html` — pure; the browser hydrates this.
-  - `pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)` — the server's; static routes are `pure (Right (view lang))`.
+  - `renderRoute :: Route -> Lang -> JSX` — pure; the browser hydrates this.
+  - `pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError JSX)` — the server's; static routes are `pure (Right (view lang))`.
   Both must gain an arm together or nothing compiles. `make new-feature WIRE=1` wires both.
 - Page body: `App.Ui.Templates.Render.renderPage lang route template`
 - Static feature: Page.purs (staticPage) + View.purs (slots). Data: + Types + Service.

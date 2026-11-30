@@ -95,7 +95,7 @@ bannedSubstrings =
   [ -- `purs-solid`'s one unescaped-string constructor, documented as "pass only
     -- trusted or sanitized HTML". Banning it here is what keeps ADR-001's
     -- property ("no unescaped string constructor") true under the view layer
-    -- that replaces App.Html. See ADR-017.
+    -- that the templates now render through. See ADR-017.
     "innerHTML"
   , "unsafeCoerce"
   , "unsafePerformEffect"
@@ -133,8 +133,12 @@ featureViewImportAllowlist :: Array String
 featureViewImportAllowlist =
   [ "Prelude"
   , "App.Form"
-  , "App.Html"
   , "App.Ui.Templates"
+  -- `Solid.JSX` is the view algebra itself: `render :: Lang -> JSX` is this
+  -- layer's signature, so the type has to be nameable here. It carries no
+  -- styling surface — `class` is a prop on an element, not something this
+  -- import hands a view.
+  , "Solid.JSX"
   , "Data"
   ]
 
@@ -149,6 +153,7 @@ contentFirewallGlobPatterns =
 forbiddenInFeatureViews :: Array String
 forbiddenInFeatureViews =
   [ "class_"
+  , "class:"
   , "mx-auto max-w-"
   , "text-base-content/"
   ]

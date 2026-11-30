@@ -5,32 +5,43 @@ module App.Ui.Breadcrumbs
 
 import Prelude
 
-import App.Html (Html, attr, class_, el, href, text)
 import App.Ui.Templates.Types (ActionTarget(..), BreadcrumbItem)
 import Data.I18n (Lang)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route, routeUrl)
+import Solid.DOM.Aria as Aria
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
-breadcrumbs :: Lang -> Route -> Array BreadcrumbItem -> Html
-breadcrumbs _ _ [] = el "span" [] []
+breadcrumbs :: Lang -> Route -> Array BreadcrumbItem -> JSX
+breadcrumbs _ _ [] = H.span {} []
 breadcrumbs _ current items =
-  el "nav" [ class_ "breadcrumbs text-sm" ]
-    [ el "ul" [ class_ "flex-nowrap" ] (map (renderItem current) items) ]
+  H.nav { class: "breadcrumbs text-sm" }
+    [ H.ul { class: "flex-nowrap" } (map (renderItem current) items) ]
 
-renderItem :: Route -> BreadcrumbItem -> Html
+renderItem :: Route -> BreadcrumbItem -> JSX
 renderItem current { label, target } =
-  el "li" [ class_ (itemClass target) ] case target of
+  H.li { class: (itemClass target) } case target of
     Nothing ->
       [ text label ]
-    Just (Internal { lang: linkLang, route }) ->
-      [ el "a"
-          ( [ href (routeUrl linkLang route), class_ "link link-hover" ]
-              <> if route == current then [ attr "aria-current" "page" ] else []
-          )
-          [ text label ]
-      ]
+    Just (Internal { lang: linkLang, route })
+      | route == current ->
+          [ H.a
+              { href: routeUrl linkLang route
+              , class: "link link-hover"
+              , "aria-current": Aria.Page
+              }
+              [ text label ]
+          ]
+      | otherwise ->
+          [ H.a
+              { href: routeUrl linkLang route
+              , class: "link link-hover"
+              }
+              [ text label ]
+          ]
     Just (External { href: url }) ->
-      [ el "a" [ href url, class_ "link link-hover" ] [ text label ] ]
+      [ H.a { href: url, class: "link link-hover" } [ text label ] ]
 
 itemClass :: Maybe ActionTarget -> String
 itemClass Nothing = "max-w-[9rem] truncate sm:max-w-[12rem]"

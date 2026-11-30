@@ -145,13 +145,12 @@ findForeignImportsOutsideAllowlist allowlist root = do
         Left _ -> Nothing
   pure (mapMaybe identity results)
 
--- | A `<script>` element is constructible two ways: the ported `App.Html`
--- | string-tag builder (`el "script"`) and `purs-solid`'s untyped constructor
+-- | A `<script>` element is constructible two ways: as a typed element
+-- | (`H.script`) and through `purs-solid`'s untyped constructor
 -- | (`Solid.DOM.element "script"`, usually imported as `D.element` or
--- | unqualified). Both are scanned: before ADR-017 only the first existed, so a
--- | template could have opened a script tag through the second without the gate
--- | noticing, and the allowlist's whole point is that every inline script body
--- | comes from `App.Layout.Head` with this repo's nonce.
+-- | unqualified). Both are scanned: the allowlist's whole point is that every
+-- | inline script body comes from `App.Layout.Head` with this repo's nonce, so
+-- | a second construction path would be a silent hole.
 findScriptsOutsideAllowlist :: Array String -> String -> Aff (Array String)
 findScriptsOutsideAllowlist allowlist root = do
   files <- liftEffect $ pursFilesUnder root
@@ -197,7 +196,8 @@ containsUntypedElement c =
 containsScriptElement :: String -> Boolean
 containsScriptElement c =
   any (\needle -> containsSubstring needle c)
-    [ "el \"script\""
+    [ "H.script"
+    , "el \"script\""
     , "element \"script\""
     ]
 
@@ -331,8 +331,11 @@ findForbiddenInFiles patterns files = do
       Left _ -> Nothing
   pure (mapMaybe identity results)
 
--- | Feature views must not use non-literal / parenthesized `el (` tags.
--- | False positive: `el ("div")` still matches; kernel `el ("scr" <> "ipt")` is out of scope.
+-- | Feature views must not assemble a tag name from a sub-expression. The
+-- | builder whose call shape this recognises (`el (…)`) is deleted, so the
+-- | check now guards the shape rather than the import: reintroducing a
+-- | concatenated-tag path in a view is exactly the move that let a script be
+-- | built one fragment at a time, and it should fail here instead of in review.
 findConcatenatedEl :: Array String -> Aff (Array String)
 findConcatenatedEl = findForbiddenInFiles [ "el (" ]
 

@@ -64,7 +64,7 @@ spec = do
         countTags html "dt" `shouldEqual` Contract.aboutValueCount
 
       it "guarantees renders a lead paragraph and exactly three cards" do
-        -- Not asserting the full `lead` string verbatim — App.Html escapes
+        -- Not asserting the full `lead` string verbatim — Solid escapes
         -- apostrophes ("doesn't" -> "doesn&#x27;t"), and the dict copy has
         -- them. A clause-final substring without one is a stable enough
         -- signal that the real lead text rendered, not just the marker.

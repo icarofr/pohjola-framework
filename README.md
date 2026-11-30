@@ -55,13 +55,13 @@ From incoming HTTP request down to emitted DOM, application-level shapes are che
 -- server calls. Both are total over `Route`, so a route that renders on the
 -- server but cannot hydrate is not a representable state.
 
-renderRoute :: Route -> Lang -> Html
+renderRoute :: Route -> Lang -> JSX
 renderRoute route lang = case route of
   Home -> HomeView.renderHome lang
   About -> AboutView.renderAbout lang
   -- ...
 
-pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)
+pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError JSX)
 pageRenderer _cfg _ctx route lang = case route of
   Home -> HomePage.render lang
   About -> AboutPage.render lang
@@ -72,7 +72,7 @@ pageRenderer _cfg _ctx route lang = case route of
 -- Feature views fill template slots only (no class_ / layout soup).
 -- See src/App/Features/About/View.purs
 
-renderAbout :: Lang -> Html
+renderAbout :: Lang -> JSX
 renderAbout lang =
   renderPage lang About (Editorial (aboutSlots lang))
 ```
@@ -102,7 +102,7 @@ Feature logic lives in isolated domain modules. Asynchronous effects compose cle
 ### Built for AI Agents: Zero-Drift by Construction
 In loosely typed stacks, AI coding assistants frequently hallucinate missing properties, drop edge cases, forget localized translation keys, or produce inconsistent "utility soup" layouts.
 - **Mechanical Logic Enforcement:** An agent cannot declare a route without completing its bidirectional codec, its `routeFacts` entry, both `App.Page` arms, and its dictionary entries for every language in `allLangs`.
-- **Visual Drift Prevention (daisyUI + page templates):** Raw layout utility soup in views is forbidden. `App.Ui.Templates` owns page chrome and section recipes on **daisyUI 5**; agents fill typed slot records (`Landing`, `Hub`, `Editorial`, `Feed`, `Article`, `Schedule`, `Form`). This limits structural drift; the type system does not guarantee pixels or intent.
+- **Visual Drift Prevention (daisyUI + page templates):** Raw layout utility soup in views is forbidden — `class_` and `class:` are banned by name in feature views, so a view fills a typed slot record (`Landing`, `Hub`, `Editorial`, `Feed`, `Article`, `Schedule`, `Form`) and emits no styling of its own. `App.Ui.Templates` owns page chrome and section recipes on **daisyUI 5**. This limits structural drift; the type system does not guarantee pixels or intent.
 - **Fast Guardrails:** `Policy.Contract` (`src/Policy/Contract.purs`) is the single source of truth. `make gate` (`Test.Gate`) enforces structural policy; `PolicySpec` (`make test`) adds reference-page archetypes; `ContractSpec` pins CSP, the document shape hydration depends on, and security headers.
 
 ---

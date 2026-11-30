@@ -51,7 +51,6 @@ import Prelude
 
 import App.Bun (randomBase64, writeTextFile, getArgs)
 import App.Config (Config)
-import App.Html (Html, attr, el, href, text)
 import App.Layout.Page (renderDocumentExtraHead)
 import App.Page (pageRenderer)
 import App.Server (cspWithNonce)
@@ -68,6 +67,9 @@ import Effect (Effect)
 import Effect.Aff (Aff, launchAff_)
 import Effect.Class (liftEffect)
 import Effect.Console as Console
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX)
+import Solid.JSX as JSX
 
 type CliArgs = { baseUrl :: String, outDir :: String, domain :: Maybe String }
 
@@ -113,17 +115,17 @@ stubConfig =
   , pohjolaDev: false
   }
 
--- | The CSP `<meta>` tag itself, composed as `Html` -- a static file has no
+-- | The CSP `<meta>` tag itself, composed as `JSX` -- a static file has no
 -- | server to send the header from, so it goes in the markup instead.
 -- | Reuses `cspWithNonce` so the policy string has one source of truth
 -- | with the live server. Passed to `renderDocumentExtraHead`, not spliced
 -- | into already-rendered output: string surgery on rendered HTML is
 -- | fragile (a literal `<head>` match breaks the moment `renderHead` ever
--- | gains an attribute), where composing through the same `Html` tree
+-- | gains an attribute), where composing through the same `JSX` tree
 -- | `renderDocument` itself builds cannot silently stop matching.
-cspMetaTag :: String -> Html
+cspMetaTag :: String -> JSX
 cspMetaTag nonce =
-  el "meta" [ attr "http-equiv" "Content-Security-Policy", attr "content" (cspWithNonce nonce) ] []
+  H.meta { httpEquiv: "Content-Security-Policy", content: cspWithNonce nonce }
 
 -- | Directory-style output path so both `/en/about` and `/en/about/`
 -- | resolve (the common static-host convention: a request for a directory
@@ -154,14 +156,14 @@ exportPage baseUrl outDir nonce lang route = do
 -- | attribute and no CSP meta tag at all.
 rootRedirectHtml :: String -> String -> Aff String
 rootRedirectHtml baseUrl nonce = do
-  liftEffect (renderDocumentExtraHead mempty baseUrl nonce defaultLang Home bodyContent)
+  liftEffect (renderDocumentExtraHead (JSX.fragment []) baseUrl nonce defaultLang Home bodyContent)
   where
   target = routeUrl defaultLang Home
   bodyContent =
-    el "p" []
-      [ text "Redirecting to "
-      , el "a" [ href target ] [ text target ]
-      , text "…"
+    H.p {}
+      [ JSX.text "Redirecting to "
+      , H.a { href: target } [ JSX.text target ]
+      , JSX.text "…"
       ]
 
 writeOrLog :: String -> String -> Aff Unit

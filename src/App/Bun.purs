@@ -15,7 +15,7 @@ import Effect.Aff (Aff, makeAff)
 import Foreign (Foreign)
 
 -- | SIMD-accelerated HTML escaping via Bun.escapeHTML.
--- | Escapes & < > " ' — same set as App.Html.escape, but native.
+-- | Escapes & < > " ' — same set the retired `App.Html` escaper used, but native.
 -- | Note: Bun uses &#x27; for single quotes; PS escape used &#39;.
 -- | Both are valid HTML5 entities.
 foreign import escapeHTMLImpl :: String -> String

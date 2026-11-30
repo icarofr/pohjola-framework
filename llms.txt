@@ -9,7 +9,7 @@
 
 - Fill `App.Ui.Templates` slots via `renderPage lang route status (Landing|Hub|Editorial|Feed|Article|Schedule|Form …)`.
 - Put copy in `Data.I18n` for every `allLangs` (En, Fr, Pt). Put metadata in `Data.Content`.
-- Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). `App.Html`'s `el`/`attr` shim survives only for templates ported from the old ADT; new code does not use it. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
+- Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`), returning `JSX`. Templates, primitives, and feature views all use it — there is no `el`/`attr` string-tag shim in the tree. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
 - Run `make gate` before claiming UI work is done; `make check` before commit.
 - After a convention change, run the matching eval with `CHECK=1` (`make eval EVAL=12-add-ui-component CHECK=1`).
 
@@ -18,7 +18,7 @@
 - Call `class_` or assemble DaisyUI/Tailwind strings in `App.Features/*/View.purs` or `Components/`.
 - Intercept clicks or add a client router. A link is `<a href="…">`; prefetch is one nonced `<script type="speculationrules">` emitted by `App.Layout.Prefetch` and placed in the head by `App.Layout.Seo` (ADR-021).
 - Construct a `<script>` element or reach for `Solid.DOM.element` outside the three allowlisted modules (`Policy.scriptAllowlist`, `Policy.untypedElementAllowlist`).
-- Import `App.Ui.Card`, `Container`, `Prose`, `Alert`, `Badge`, `Form`, … from feature views.
+- Import `App.Ui.Card`, `Container`, `Prose`, `Alert`, `Badge`, `Form`, … from feature views, or assemble `class:` props there — a view fills slots and emits at most a `Solid.JSX` node.
 - Invent layout: copy the exemplar for the page purpose (Home = Landing, About = Editorial, Guarantees = Hub).
 - Maintain a parallel React/shadcn/Next app or JSON registry for production UI.
 - Serve `dist-server/` from the public static root (`dist/` only).

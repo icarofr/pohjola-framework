@@ -23,7 +23,7 @@ check fails loudly — on every push, in CI.
 | 10 | Security headers on every response, including errors and redirects | ContractSpec security-header suite (every `Response` constructor, including `forbidden`) | `make test` |
 | 11 | CSP is the pinned nonce-based policy — `default-src 'self'; script-src 'nonce-<random>' 'self'`, with no `unsafe-eval`, no `strict-dynamic`, and no `unsafe-inline`. Widening it fails a test that demands a justification | ContractSpec (`cspWithNonce` exact-string assertion + `securityHeaders` carries no CSP) | `make test` |
 | 12 | The document shape hydration depends on can't silently break — every rendered page carries `id="content"`, `data-page-title`, the template markers, exactly one `<body>` child, and the bootstrap script in the `<head>`. Prefetch lives in the `<head>` as one nonced Speculation Rules block and never on a link: no page may contain `rel="prefetch"` or `data-prefetch` | ContractSpec (rendered document assertions + prefetch shape) | `make test` |
-| 12a | No unescaped-HTML constructor — `innerHTML` is banned in `src/`, so `purs-solid`'s one unescaped prop cannot be reached from a template. This is what re-anchors ADR-001's property under the view layer that replaced `App.Html` (ADR-017) | `Policy.Contract` (`bannedSubstrings`) → `make gate` | `make gate` |
+| 12a | No unescaped-HTML constructor — `innerHTML` is banned in `src/`, so `purs-solid`'s one unescaped prop cannot be reached from a template. This is what re-anchors ADR-001's property now that every template renders a typed `JSX` tree (ADR-017) | `Policy.Contract` (`bannedSubstrings`) → `make gate` | `make gate` |
 | 12b | The untyped surface is a short, named list — `Solid.DOM.element` takes any tag and any attribute record, so it is the only way to reach props no typed element exposes. It is allowlisted to three modules (`App.Layout.Attrs`, `App.Layout.Head`, `App.Browser.BodyFace`); a fourth module using it fails the gate | `Policy.Contract` (`untypedElementAllowlist`) → `make gate` | `make gate` |
 | 13 | Honeypot semantics — a filled honeypot ALWAYS means silent success (303 `status=success`) **after passing the rate gate** (429 if rate‑limited), for every possible input | Property tests (quickcheck) | `make test` |
 | 14 | Form decoding is total — every possible input decodes to a value, never throws | Property tests (quickcheck) | `make test` |
@@ -40,14 +40,15 @@ check fails loudly — on every push, in CI.
 
 Honesty about what the checks actually catch:
 
-- **Tag names are `String`** — `el :: String -> …` and `Solid.DOM.element ::
-  String -> …`. The gate scans for the literal `el "script"` /`element
-  "script"` and for any `element "…"` outside the three allowlisted modules, and
-  feature views are scanned for `el (` (non-literal / concatenated tags), which
-  is what keeps a script from being assembled a fragment at a time. Closing
-  `Tag` as a sum type is deferred (YAGNI): kernel modules can still evade with
-  `el ("scr" <> "ipt")`, and `el ("div")` in a feature view is a false-positive
-  hit for the same scan.
+- **Tag names are `String`** — `Solid.DOM.element :: String -> …`. The typed
+  elements (`H.div`, `H.script`, …) spell the tag in the kernel, so a feature
+  view cannot choose one; `element` is the untyped hole, and the gate scans for
+  the literal `element "script"` plus any `element "…"` outside the three
+  allowlisted modules. Feature views are additionally scanned for `el (` — the
+  retired builder's non-literal call shape — which costs nothing now and fails
+  loudly if a concatenated-tag path is reintroduced. Closing `Tag` as a sum
+  type is deferred (YAGNI): a kernel module can still evade with
+  `element ("scr" <> "ipt")`.
 - **`Solid.DOM.element` is untyped** — it accepts any tag name and any attribute
   name unchecked, so `innerHTML`-shaped props would be reachable through it
   except that the *substring* is banned in `src/`, which covers it. The ban is

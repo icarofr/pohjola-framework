@@ -6,7 +6,8 @@ module App.Ui.Avatar
 
 import Prelude
 
-import App.Html (Html, class_, el, text)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 data AvatarSize = Avatar8 | Avatar12 | Avatar16 | Avatar24
 
@@ -18,9 +19,9 @@ sizeClass = case _ of
   Avatar24 -> "w-24"
 
 -- | avatar avatar-placeholder with initials
-avatarPlaceholder :: AvatarSize -> String -> Html
+avatarPlaceholder :: AvatarSize -> String -> JSX
 avatarPlaceholder size initial =
-  el "div" [ class_ "avatar avatar-placeholder" ]
-    [ el "div" [ class_ ("bg-neutral text-neutral-content rounded-full " <> sizeClass size) ]
-        [ el "span" [] [ text initial ] ]
+  H.div { class: "avatar avatar-placeholder" }
+    [ H.div { class: ("bg-neutral text-neutral-content rounded-full " <> sizeClass size) }
+        [ H.span {} [ text initial ] ]
     ]

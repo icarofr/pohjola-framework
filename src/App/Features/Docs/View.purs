@@ -5,14 +5,14 @@
 -- | shouldn't look as fully loaded as a features page.
 module App.Features.Docs.View where
 
-import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types (NoticeSlots, PageTemplate(..))
 import Data.I18n (Lang, dict)
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-renderDocs :: Lang -> Html
+renderDocs :: Lang -> JSX
 renderDocs lang =
   renderPage lang Docs (Notice (docsSlots lang))
 

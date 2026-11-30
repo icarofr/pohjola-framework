@@ -27,8 +27,6 @@ module App.Browser.Entry
 
 import Prelude
 
-import App.Html (toJSX)
-
 import App.Browser.BodyFace as BodyFace
 import App.Browser.PlateInvoker as PlateInvoker
 import App.Form (FormStatus(..), parseFormStatus, statusText)
@@ -71,7 +69,7 @@ main = do
         Right container -> do
           result <- Web.hydrate
             ( Component.element siteShell
-                { lang, route, status: banner, content: toJSX (Page.renderRoute route lang) }
+                { lang, route, status: banner, content: Page.renderRoute route lang }
             )
             container
           case result of

@@ -46,7 +46,7 @@ not required).
   String -> Maybe EmailAddress`, not the `EmailAddress` constructor. Illegal
   states become unrepresentable at the type level.
 - **Closed ADTs for known sums; exhaustive pattern match.** `AppError`,
-  `FormStatus`, `Html` are closed sums — adding a variant breaks every
+  `FormStatus`, `Route`, `PageTemplate` are closed sums — adding a variant breaks every
   handler until updated. Exhaustiveness is enforced by the compiler
   (`spago build`), not `make gate`.
 - **Derive `Eq`/`Ord`/`Show` when free.** `derive instance eqX :: Eq X` costs

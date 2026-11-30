@@ -2,8 +2,8 @@ module App.Cache where
 
 import Prelude
 
-import App.Html (Html)
 import Data.I18n (Lang)
+import Solid.JSX (JSX)
 import Data.Map (Map)
 import Data.Map as Map
 import Data.Maybe (Maybe(..))
@@ -17,17 +17,17 @@ import Data.JSDate (now, getTime)
 
 -- | Cache for pre-rendered static pages. Keyed by (Route, Lang).
 -- | Lazy: populated on first request, then immutable for the process lifetime.
-type StaticCache = Ref (Map (Tuple Route Lang) Html)
+type StaticCache = Ref (Map (Tuple Route Lang) JSX)
 
 mkStaticCache :: Effect StaticCache
 mkStaticCache = Ref.new Map.empty
 
-lookupStatic :: StaticCache -> Route -> Lang -> Effect (Maybe Html)
+lookupStatic :: StaticCache -> Route -> Lang -> Effect (Maybe JSX)
 lookupStatic cache route lang = do
   m <- Ref.read cache
   pure (Map.lookup (Tuple route lang) m)
 
-insertStatic :: StaticCache -> Route -> Lang -> Html -> Effect Unit
+insertStatic :: StaticCache -> Route -> Lang -> JSX -> Effect Unit
 insertStatic cache route lang html =
   Ref.modify_ (Map.insert (Tuple route lang) html) cache
 
@@ -39,7 +39,7 @@ insertStatic cache route lang html =
 -- | entry and serve one route's HTML for another. The tuple removes the claim
 -- | instead of testing it: `Ord Route` is derived, so distinct routes are
 -- | distinct keys by construction.
-type CacheEntry = { html :: Html, expires :: Number }
+type CacheEntry = { html :: JSX, expires :: Number }
 type DynamicKey = Tuple Route Lang
 type DynamicCache = Ref (Map DynamicKey CacheEntry)
 
@@ -72,7 +72,7 @@ mkDynamicCache = Ref.new Map.empty
 defaultTtlMs :: Number
 defaultTtlMs = 30000.0
 
-lookupDynamic :: DynamicCache -> DynamicKey -> Effect (Maybe Html)
+lookupDynamic :: DynamicCache -> DynamicKey -> Effect (Maybe JSX)
 lookupDynamic cache key = do
   m <- Ref.read cache
   case Map.lookup key m of
@@ -85,7 +85,7 @@ lookupDynamic cache key = do
         Ref.modify_ (Map.delete key) cache
         pure Nothing
 
-insertDynamic :: DynamicCache -> DynamicKey -> Html -> Number -> Effect Unit
+insertDynamic :: DynamicCache -> DynamicKey -> JSX -> Number -> Effect Unit
 insertDynamic cache key html ttlMs = do
   t <- now
   let nowMs = getTime t

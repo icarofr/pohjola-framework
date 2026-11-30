@@ -12,7 +12,6 @@ module App.Ui.Templates.PageHeader
 
 import Prelude
 
-import App.Html (Html, attr, class_, el, text)
 import App.Ui.Breadcrumbs as Breadcrumbs
 import App.Ui.Divider as Divider
 import App.Ui.TextTone as TextTone
@@ -22,6 +21,8 @@ import Data.Array (length)
 import Data.I18n (Lang)
 import Data.Maybe (Maybe(..), maybe)
 import Data.Route (Route(..))
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 type PageHeaderSlots =
   { title :: String
@@ -47,46 +48,51 @@ breadcrumbLink :: Lang -> Route -> String -> BreadcrumbItem
 breadcrumbLink lang route label =
   { label, target: Just (Internal { lang, route }) }
 
-render :: Lang -> Route -> PageHeaderSlots -> Html
+render :: Lang -> Route -> PageHeaderSlots -> JSX
 render lang route slots =
   renderShell
     [ renderBreadcrumbs lang route slots.breadcrumbs
     , renderBody [] slots
     ]
 
-renderDetail :: Lang -> Route -> Array Html -> PageHeaderSlots -> Html
+-- | A header with leading content in the same title block — the article plate,
+-- | the eyebrow badge.
+-- |
+-- | Distinct from `renderBody` by marker, not by shape: this block is
+-- | `page-header-body` plus a prefix, so it carries `page-header-detail` and a
+-- | test can tell an article header from a plain one without reading its
+-- | children. Emitting both markers would make the difference depend on
+-- | attribute order, which is not a property worth testing.
+renderDetail :: Lang -> Route -> Array JSX -> PageHeaderSlots -> JSX
 renderDetail lang route prefix slots =
   renderShell
     [ renderBreadcrumbs lang route slots.breadcrumbs
-    , el "div"
-        [ class_ "max-w-3xl"
-        , attr Contract.marker Contract.pageHeaderBody
-        , attr Contract.marker Contract.pageHeaderDetail
-        ]
+    , H.div
+        { class: "max-w-3xl"
+        , "data-template": Contract.pageHeaderDetail
+        }
         ( prefix
             <>
-              [ el "h1" [ class_ titleClass ] [ text slots.title ]
+              [ H.h1 { class: titleClass } [ text slots.title ]
               , renderSubtitle slots.subtitle
               ]
         )
     ]
 
-renderShell :: Array Html -> Html
+renderShell :: Array JSX -> JSX
 renderShell children =
-  el "header"
-    [ attr Contract.marker Contract.pageHeader
-    ]
-    (children <> [ el "div" [ class_ "mt-8" ] [ Divider.divider ] ])
+  H.header { "data-template": Contract.pageHeader }
+    (children <> [ H.div { class: "mt-8" } [ Divider.divider ] ])
 
-renderBody :: Array Html -> PageHeaderSlots -> Html
+renderBody :: Array JSX -> PageHeaderSlots -> JSX
 renderBody prefix slots =
-  el "div"
-    [ class_ "max-w-3xl"
-    , attr Contract.marker Contract.pageHeaderBody
-    ]
+  H.div
+    { class: "max-w-3xl"
+    , "data-template": Contract.pageHeaderBody
+    }
     ( prefix
         <>
-          [ el "h1" [ class_ titleClass ] [ text slots.title ]
+          [ H.h1 { class: titleClass } [ text slots.title ]
           , renderSubtitle slots.subtitle
           ]
     )
@@ -94,21 +100,21 @@ renderBody prefix slots =
 titleClass :: String
 titleClass = "text-3xl font-bold tracking-tight sm:text-4xl"
 
-renderBreadcrumbs :: Lang -> Route -> Array BreadcrumbItem -> Html
+renderBreadcrumbs :: Lang -> Route -> Array BreadcrumbItem -> JSX
 renderBreadcrumbs lang route items =
   if length items == 0 then
-    el "span" [] []
+    H.span {} []
   else
-    el "div"
-      [ class_ "mb-4 max-w-full overflow-x-auto"
-      , attr Contract.marker Contract.pageHeaderBreadcrumbs
-      ]
+    H.div
+      { class: "mb-4 max-w-full overflow-x-auto"
+      , "data-template": Contract.pageHeaderBreadcrumbs
+      }
       [ Breadcrumbs.breadcrumbs lang route items ]
 
-renderSubtitle :: Maybe String -> Html
-renderSubtitle = maybe (el "span" [] []) renderSubtitleText
+renderSubtitle :: Maybe String -> JSX
+renderSubtitle = maybe (H.span {} []) renderSubtitleText
 
-renderSubtitleText :: String -> Html
+renderSubtitleText :: String -> JSX
 renderSubtitleText subtitle =
-  el "p" [ class_ ("mt-3 text-lg " <> TextTone.toneClass TextTone.Copy) ]
+  H.p { class: ("mt-3 text-lg " <> TextTone.toneClass TextTone.Copy) }
     [ text subtitle ]

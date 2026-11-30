@@ -1,7 +1,6 @@
 -- | Home page view — fills Landing template slots only.
 module App.Features.Home.View where
 
-import App.Html (Html)
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types
   ( ActionTarget(..)
@@ -14,8 +13,9 @@ import App.Ui.Templates.Types
 import Data.Content (bookingUrl, services)
 import Data.I18n (Lang, dict)
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-renderHome :: Lang -> Html
+renderHome :: Lang -> JSX
 renderHome lang =
   renderPage lang Home (Landing (homeSlots lang))
 

@@ -1,7 +1,8 @@
 -- | DaisyUI divider — vendor/daisyui/skills/daisyui/components/divider.md
 module App.Ui.Divider (divider) where
 
-import App.Html (Html, class_, el)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX)
 
-divider :: Html
-divider = el "div" [ class_ "divider" ] []
+divider :: JSX
+divider = H.div { class: "divider" } []

@@ -29,7 +29,7 @@ Site chrome (navbar, drawer, footer) stays in `App.Layout.Shell` — not in page
 | Match list, fixtures, calendars, crests | `Schedule` | `scheduleSlots` + `ScheduleMatch` | none in the tree — `Schedule.purs` is the reference |
 | Signup / contact / newsletter form | `Form` | `FormSlots` record literal + `FormField` | (template-only; no feature exemplar yet) |
 
-Entry: `App.Ui.Templates.Render.renderPage lang route status (Constructor slots)`.
+Entry: `App.Ui.Templates.Render.renderPage lang route (Constructor slots)` — the template returns the page body as `JSX`; document chrome is `App.Layout.Document`'s, and the form-status banner is the shell's.
 
 ## Shared header rhythm
 
@@ -38,7 +38,7 @@ Entry: `App.Ui.Templates.Render.renderPage lang route status (Constructor slots)
 | Variant | Used by | Marker |
 |---|---|---|
 | `render` | Hub, Editorial, Feed, Schedule, Form | `data-template="page-header"` |
-| `renderDetail` | Article detail (badge prefix) | `data-template="page-header-detail"` |
+| `renderDetail` | Article detail (badge prefix) | `data-template="page-header-detail"` (not `page-header-body` too — one marker per element) |
 
 All inner pages use the same DaisyUI recipe: `breadcrumbs` + left-aligned `h1` + optional subtitle + `divider`. **Landing (Home) is the only `hero`** — marketing promo block, not reused on inner routes.
 

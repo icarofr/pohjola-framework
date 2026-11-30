@@ -26,8 +26,6 @@ module SpecDocument
 
 import Prelude
 
-import App.Html (Html, toJSX)
-
 import App.Form as Form
 import App.Layout.Document (documentHtml)
 import App.Layout.Head (Chrome)
@@ -51,18 +49,18 @@ import Solid.Web.SSR (renderToString)
 -- | for `route` in `lang` actually returns.
 renderRoute :: String -> String -> Lang -> Route -> Effect String
 renderRoute baseUrl nonce lang route =
-  render baseUrl nonce lang route (toJSX (Page.renderRoute route lang))
+  render baseUrl nonce lang route (Page.renderRoute route lang)
 
--- | The same document, from an `Html` body — what `App.Layout.Page` takes.
-renderHtml :: String -> String -> Lang -> Route -> Html -> Effect String
+-- | The same document, from a bare body — what `App.Layout.Page` takes.
+renderHtml :: String -> String -> Lang -> Route -> JSX -> Effect String
 renderHtml baseUrl nonce lang route content =
-  render baseUrl nonce lang route (toJSX content)
+  render baseUrl nonce lang route (content)
 
--- | One page fragment as markup. Route bodies are `Html`, not documents; the
+-- | One page fragment as markup. Route bodies are `JSX`, not documents; the
 -- | contract specs assert on exactly what `App.Page.renderRoute` hands the
 -- | shell, so they render that node on its own rather than re-deriving it.
-markup :: Html -> Aff String
-markup node = liftEffect (renderToString (toJSX node)) >>= case _ of
+markup :: JSX -> Aff String
+markup node = liftEffect (renderToString node) >>= case _ of
   Left err -> throwError (error (message err))
   Right html -> pure html
 
@@ -71,7 +69,7 @@ markup node = liftEffect (renderToString (toJSX node)) >>= case _ of
 renderRouteWithStatus
   :: String -> String -> Lang -> Route -> Form.FormStatus -> Effect String
 renderRouteWithStatus baseUrl nonce lang route status =
-  buildWithStatus baseUrl nonce lang route production [] (Just status) (toJSX (Page.renderRoute route lang))
+  buildWithStatus baseUrl nonce lang route production [] (Just status) (Page.renderRoute route lang)
   where
   production = { linkedCss: false, liveReload: false } :: Chrome
 

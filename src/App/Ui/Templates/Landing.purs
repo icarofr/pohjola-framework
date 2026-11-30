@@ -5,7 +5,6 @@ module App.Ui.Templates.Landing
 
 import Prelude
 
-import App.Html (Html, attr, class_, el, text)
 import App.Ui.Badge as Badge
 import App.Ui.Button as Button
 import App.Ui.Button (Size(..))
@@ -21,26 +20,30 @@ import App.Ui.Templates.Types
   , ServiceFeature
   , featureItems
   )
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
-renderLanding :: LandingSlots -> Html
+renderLanding :: LandingSlots -> JSX
 renderLanding slots =
-  renderHero slots.hero
-    <> renderFeatureSection slots.features
-    <> renderFinalCta slots.cta
-
-renderHero :: LandingHeroSlots -> Html
-renderHero hero =
-  el "section"
-    [ class_ "hero min-h-[28rem] bg-base-200"
-    , attr Contract.marker Contract.landingHero
+  H.div {}
+    [ renderHero slots.hero
+    , renderFeatureSection slots.features
+    , renderFinalCta slots.cta
     ]
-    [ el "div" [ class_ "hero-content text-center" ]
-        [ el "div" [ class_ "max-w-3xl" ]
+
+renderHero :: LandingHeroSlots -> JSX
+renderHero hero =
+  H.section
+    { class: "hero min-h-[28rem] bg-base-200"
+    , "data-template": Contract.landingHero
+    }
+    [ H.div { class: "hero-content text-center" }
+        [ H.div { class: "max-w-3xl" }
             [ Badge.badge Badge.BadgeSecondary hero.eyebrow
-            , el "h1" [ class_ "mt-6 text-4xl font-bold tracking-tight sm:text-5xl" ]
+            , H.h1 { class: "mt-6 text-4xl font-bold tracking-tight sm:text-5xl" }
                 [ text hero.headline ]
-            , el "p" [ class_ "mt-6 text-lg opacity-80" ] [ text hero.body ]
-            , el "div" [ class_ "mt-10 flex flex-wrap justify-center gap-3" ]
+            , H.p { class: "mt-6 text-lg opacity-80" } [ text hero.body ]
+            , H.div { class: "mt-10 flex flex-wrap justify-center gap-3" }
                 [ ActionLink.actionTarget Button.ButtonPrimary Md hero.primaryTarget hero.ctaLabel
                 , ActionLink.actionTarget Button.ButtonOutline Md hero.secondaryTarget hero.secondaryLabel
                 ]
@@ -48,27 +51,27 @@ renderHero hero =
         ]
     ]
 
-renderFeatureSection :: LandingFeatureSlots -> Html
+renderFeatureSection :: LandingFeatureSlots -> JSX
 renderFeatureSection section =
-  el "section"
-    [ class_ "py-16 sm:py-20"
-    , attr Contract.marker Contract.landingFeatures
-    ]
+  H.section
+    { class: "py-16 sm:py-20"
+    , "data-template": Contract.landingFeatures
+    }
     [ Container.container Container.ContainerW6xl "px-4 sm:px-6"
-        [ el "div" [ class_ "mx-auto max-w-2xl text-center" ]
+        [ H.div { class: "mx-auto max-w-2xl text-center" }
             [ Badge.badge Badge.BadgePrimary section.eyebrow
-            , el "h2" [ class_ "mt-4 text-3xl font-bold sm:text-4xl" ]
+            , H.h2 { class: "mt-4 text-3xl font-bold sm:text-4xl" }
                 [ text section.headline ]
-            , el "p" [ class_ "mt-4 opacity-70" ] [ text section.body ]
+            , H.p { class: "mt-4 opacity-70" } [ text section.body ]
             ]
-        , el "div" [ class_ "mt-12 grid gap-6 md:grid-cols-3" ]
+        , H.div { class: "mt-12 grid gap-6 md:grid-cols-3" }
             (map renderFeatureItem (featureItems section.items))
         ]
     ]
 
-renderFeatureItem :: ServiceFeature -> Html
+renderFeatureItem :: ServiceFeature -> JSX
 renderFeatureItem feature =
-  el "div" [ attr Contract.marker Contract.landingFeatureItem ]
+  H.div { "data-template": Contract.landingFeatureItem }
     [ Card.card Card.defaultCardOptions
         [ Card.cardBody
             [ Card.cardTitle feature.title
@@ -77,16 +80,16 @@ renderFeatureItem feature =
         ]
     ]
 
-renderFinalCta :: LandingCtaSlots -> Html
+renderFinalCta :: LandingCtaSlots -> JSX
 renderFinalCta cta =
-  el "section"
-    [ class_ "bg-primary text-primary-content"
-    , attr Contract.marker Contract.landingCta
-    ]
+  H.section
+    { class: "bg-primary text-primary-content"
+    , "data-template": Contract.landingCta
+    }
     [ Container.container Container.ContainerW3xl "px-4 py-16 text-center sm:px-6"
-        [ el "h2" [ class_ "text-3xl font-bold sm:text-4xl" ] [ text cta.heading ]
-        , el "p" [ class_ "mt-4" ] [ text cta.body ]
-        , el "div" [ class_ "mt-8" ]
+        [ H.h2 { class: "text-3xl font-bold sm:text-4xl" } [ text cta.heading ]
+        , H.p { class: "mt-4" } [ text cta.body ]
+        , H.div { class: "mt-8" }
             [ ActionLink.actionTarget Button.ButtonNeutral Md cta.target cta.ctaLabel ]
         ]
     ]

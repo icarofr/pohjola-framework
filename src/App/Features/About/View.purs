@@ -1,7 +1,6 @@
 -- | About page view — fills Editorial template slots only.
 module App.Features.About.View where
 
-import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types
@@ -14,8 +13,9 @@ import App.Ui.Templates.Types
 import Data.I18n (Lang, dict)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-renderAbout :: Lang -> Html
+renderAbout :: Lang -> JSX
 renderAbout lang =
   renderPage lang About (Editorial (pageSlots lang))
 

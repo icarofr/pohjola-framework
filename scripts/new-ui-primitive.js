@@ -73,7 +73,8 @@ module App.Ui.${name}
   , ${lowerName}
   ) where
 
-import App.Html (Html, class_, el, text)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 -- | TODO: replace with the real variants this primitive needs (read the
 -- | vendor doc above first) -- typed variants, not hand-assembled class
@@ -85,9 +86,9 @@ renderVariant = case _ of
   ${name}Default -> ""
 
 -- | TODO: implement. This stub compiles but renders an empty, unstyled div.
-${lowerName} :: ${name}Variant -> Html
+${lowerName} :: ${name}Variant -> JSX
 ${lowerName} variant =
-  el "div" [ class_ (renderVariant variant) ] [ text "TODO" ]
+  H.div { class: renderVariant variant } [ text "TODO" ]
 `;
 
 await writeText(moduleFile, stub);

@@ -3,7 +3,7 @@
 | ADR | Title | Status |
 |-----|-------|--------|
 | [000](ADR-000-no-custom-browser-js.md) | No custom browser JS | Accepted (amended by 017: the seam is `App.Layout.Shell`/`App.Ui.Sdk`, not a data-attribute vocabulary; the CSP story now rests on nonce + `'self'` with no `unsafe-eval`) |
-| [001](ADR-001-hand-rolled-html-adt.md) | Hand-rolled Html ADT | Accepted (amended by 017: the escaping guarantee now lives in Solid's value boundary plus a `innerHTML` ban, not in a closed ADT) |
+| [001](ADR-001-hand-rolled-html-adt.md) | Hand-rolled Html ADT | Accepted (amended by 017: the ADT and its `el`/`attr` builder are deleted; the escaping guarantee now lives in Solid's value boundary plus an `innerHTML` ban, and every module emits typed `Solid.DOM.HTML`) |
 | [002](ADR-002-auth-shape.md) | Auth shape | Accepted — session lifecycle implemented; CSRF is `sameOriginOk` on mutating POST |
 | [003](ADR-003-ffi-taming.md) | FFI taming | Accepted |
 | [004](ADR-004-sessions.md) | Sessions | Accepted (superseded by 002's Amendment — different, incompatible shape; implemented) |

@@ -6,16 +6,17 @@ module App.Ui.Alert
 
 import Prelude
 
-import App.Html (Html, attr, class_, el, text)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 data AlertVariant = AlertInfo | AlertSuccess | AlertWarning | AlertError
 
-alert :: AlertVariant -> String -> Html
+alert :: AlertVariant -> String -> JSX
 alert variant msg =
-  el "div"
-    [ attr "role" "alert"
-    , class_ ("alert " <> color)
-    ]
+  H.div
+    { role: "alert"
+    , class: ("alert " <> color)
+    }
     [ text msg ]
   where
   color = case variant of

@@ -1,11 +1,11 @@
 # Data layer — async page rendering
 
-Two renderers, one document. `App.Page.renderRoute :: Route -> Lang -> Html` is
+Two renderers, one document. `App.Page.renderRoute :: Route -> Lang -> JSX` is
 **pure** — it is the tree the browser hydrates, so it cannot fetch.
 `App.Page.pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either
-AppError Html)` is the server's and may fetch. Static pages use the `staticPage`
+AppError JSX)` is the server's and may fetch. Static pages use the `staticPage`
 smart constructor from `App.Layout.Page`
-(signature `staticPage :: Html -> Aff (Either AppError Html)`); data-backed
+(signature `staticPage :: JSX -> Aff (Either AppError JSX)`); data-backed
 pages fetch and may return `Left AppError`.
 
 A data-backed route therefore declares its shape twice — the pre-fetch (pure)
@@ -33,7 +33,7 @@ for a worked example if you want prior art; the pattern itself:
 1. **Types** (`Types.purs`) — domain newtype + `DecodeJson` instance
 2. **Service** (`Service.purs`) — `fetchX :: Aff (Either AppError (Array X))`.
    Errors are values (AppError), not exceptions.
-3. **Page** (`Page.purs`) — `renderList :: Lang -> Aff (Either AppError Html)`.
+3. **Page** (`Page.purs`) — `renderList :: Lang -> Aff (Either AppError JSX)`.
    Fetches, pattern-matches: `Right` → render view, `Left` → propagate.
 4. **View** (`View.purs`) — pure rendering from pre-fetched data.
 5. **Router** (`App.Main`) — maps `Left AppError` to HTTP status

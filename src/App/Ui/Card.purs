@@ -16,8 +16,10 @@ module App.Ui.Card
 
 import Prelude
 
-import App.Html (Html, alt, class_, decoding_, el, height_, loading_, src, text, width_)
+import App.Layout.Attrs as Attrs
 import Data.Maybe (Maybe(..))
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 data CardSize = CardXs | CardSm | CardMd | CardLg | CardXl
 
@@ -55,55 +57,55 @@ cardClass opts =
     base <> border <> shadow <> size <> height
 
 -- | DaisyUI card wrapper
-card :: CardOptions -> Array Html -> Html
+card :: CardOptions -> Array JSX -> JSX
 card opts children =
-  el "div" [ class_ (cardClass opts) ] children
+  H.div { class: cardClass opts } children
 
 -- | DaisyUI card-body (flex col, gap, padding via CSS vars)
-cardBody :: Array Html -> Html
+cardBody :: Array JSX -> JSX
 cardBody children =
-  el "div" [ class_ "card-body" ] children
+  H.div { class: "card-body" } children
 
 -- | DaisyUI card-title (h2)
-cardTitle :: String -> Html
+cardTitle :: String -> JSX
 cardTitle title =
-  el "h2" [ class_ "card-title" ] [ text title ]
+  H.h2 { class: "card-title" } [ text title ]
 
 -- | Article/detail heading with card-title styling
-cardHeading :: String -> Html
+cardHeading :: String -> JSX
 cardHeading title =
-  el "h1" [ class_ "card-title" ] [ text title ]
+  H.h1 { class: "card-title" } [ text title ]
 
 -- | Body copy — card-body styles paragraphs
-cardText :: String -> Html
+cardText :: String -> JSX
 cardText copy =
-  el "p" [] [ text copy ]
+  H.p {} [ text copy ]
 
 -- | DaisyUI card-actions
 data CardActionsAlign = ActionsStart | ActionsEnd
 
-cardActions :: CardActionsAlign -> Array Html -> Html
+cardActions :: CardActionsAlign -> Array JSX -> JSX
 cardActions align actions =
   let
     justify = case align of
       ActionsEnd -> " justify-end"
       ActionsStart -> ""
   in
-    el "div" [ class_ ("card-actions" <> justify) ] actions
+    H.div { class: ("card-actions" <> justify) } actions
 
 -- | DaisyUI card figure slot
-cardFigure :: Html -> Html
+cardFigure :: JSX -> JSX
 cardFigure inner =
-  el "figure" [] [ inner ]
+  H.figure {} [ inner ]
 
-cardImage :: { src :: String, alt :: String, width :: Int, height :: Int } -> Html
+cardImage :: { src :: String, alt :: String, width :: Int, height :: Int } -> JSX
 cardImage props =
-  el "img"
-    [ src props.src
-    , alt props.alt
-    , width_ props.width
-    , height_ props.height
-    , loading_ "lazy"
-    , decoding_ "async"
-    ]
-    []
+  Attrs.imgWithLoading
+    { src: props.src
+    , alt: props.alt
+    , class: ""
+    , box: Just { width: props.width, height: props.height }
+    , loading: "lazy"
+    , decoding: "async"
+    , fetchPriority: Nothing
+    }

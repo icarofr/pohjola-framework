@@ -43,16 +43,16 @@ import App.Features.Guarantees.View as GuaranteesView
 import App.Features.Home.Page as HomePage
 import App.Features.Home.View as HomeView
 import App.Form (FormStatus)
-import App.Html (Html)
 import Data.Either (Either)
 import Data.I18n (Lang)
 import Data.Maybe (Maybe)
 import Data.Route (Route(..))
 import Effect.Aff (Aff)
+import Solid.JSX (JSX)
 
 -- | The page body for a route, with no effects. Total over `Route`, because
 -- | the browser must be able to render any route the server serves.
-renderRoute :: Route -> Lang -> Html
+renderRoute :: Route -> Lang -> JSX
 renderRoute route lang = case route of
   Home -> HomeView.renderHome lang
   About -> AboutView.renderAbout lang
@@ -77,7 +77,7 @@ type RenderCtx =
 -- | `_ctx` is read by no arm today, and `_cfg` is unused while every route is
 -- | static — both are named so `make new-feature TYPE=data --wire` still finds
 -- | this line and promotes `_cfg` to `cfg` the moment a route needs config.
-pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)
+pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError JSX)
 pageRenderer _cfg _ctx route lang = case route of
   Home -> HomePage.render lang
   About -> AboutPage.render lang

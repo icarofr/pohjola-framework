@@ -50,7 +50,7 @@ Keep `Default | Soft | Subtle | Muted | Meta | Body` preserving every old opacit
 
 ### C. Typed paragraph helpers
 
-Add `textParagraph Copy :: Array Html -> Html` etc. so consumers never assemble class strings.
+Add `textParagraph Copy :: Array JSX -> JSX` etc. so consumers never assemble class strings.
 
 **Pros:** Strongest agent ergonomics.  
 **Cons:** Scope creep; fights existing `class_` + layout utility patterns in `App.Ui.Layout.*`; defer until A is stable.

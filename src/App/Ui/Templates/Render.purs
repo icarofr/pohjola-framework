@@ -1,4 +1,4 @@
--- | The template dispatch — the one place a `PageTemplate` becomes `Html`
+-- | The template dispatch — the one place a `PageTemplate` becomes `JSX`
 -- | (ADR-017).
 -- |
 -- | Every page the server serves goes through `renderPage`. A template that is
@@ -22,7 +22,6 @@ module App.Ui.Templates.Render
   , renderPageBody
   ) where
 
-import App.Html (Html)
 import App.Ui.Templates.Article as Article
 import App.Ui.Templates.Editorial as Editorial
 import App.Ui.Templates.Feed as Feed
@@ -34,15 +33,16 @@ import App.Ui.Templates.Schedule as Schedule
 import App.Ui.Templates.Types (PageTemplate(..))
 import Data.I18n (Lang)
 import Data.Route (Route)
+import Solid.JSX (JSX)
 
 -- | The template dispatch. `renderPage` and `renderPageBody` are the same
 -- | function, kept as two names because the retired transport had two callers
 -- | (one wanting the body alone, one wanting it wrapped). With the shell in
 -- | `App.Layout.Document`, every caller wants the body.
-renderPage :: Lang -> Route -> PageTemplate -> Html
+renderPage :: Lang -> Route -> PageTemplate -> JSX
 renderPage = renderPageBody
 
-renderPageBody :: Lang -> Route -> PageTemplate -> Html
+renderPageBody :: Lang -> Route -> PageTemplate -> JSX
 renderPageBody lang route = case _ of
   Landing slots ->
     Landing.renderLanding slots

@@ -6,7 +6,8 @@ module App.Ui.Container
 
 import Prelude
 
-import App.Html (Html, class_, el)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX)
 
 -- | The closed set of max-widths actually used across the template layer.
 -- | A bare String here let a typo compile clean and render unstyled.
@@ -19,6 +20,6 @@ widthClass = case _ of
   ContainerW4xl -> "max-w-4xl"
   ContainerW6xl -> "max-w-6xl"
 
-container :: ContainerWidth -> String -> Array Html -> Html
+container :: ContainerWidth -> String -> Array JSX -> JSX
 container maxW extra children =
-  el "div" [ class_ ("container mx-auto px-4 " <> widthClass maxW <> " " <> extra) ] children
+  H.div { class: ("container mx-auto px-4 " <> widthClass maxW <> " " <> extra) } children

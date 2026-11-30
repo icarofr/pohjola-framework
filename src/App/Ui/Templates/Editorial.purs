@@ -5,7 +5,6 @@ module App.Ui.Templates.Editorial
 
 import Prelude
 
-import App.Html (Html, attr, class_, el, text)
 import App.Ui.Container as Container
 import App.Ui.Templates.Contract as Contract
 import App.Ui.Templates.PageHeader as PageHeader
@@ -17,47 +16,49 @@ import App.Ui.Templates.Types
   )
 import Data.I18n (Lang)
 import Data.Route (Route)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
-renderEditorial :: Lang -> Route -> EditorialSlots -> Html
+renderEditorial :: Lang -> Route -> EditorialSlots -> JSX
 renderEditorial lang route slots =
-  el "div" []
-    [ el "section"
-        [ class_ "py-16 sm:py-20"
-        , attr Contract.marker Contract.editorialMission
-        ]
+  H.div {}
+    [ H.section
+        { class: "py-16 sm:py-20"
+        , "data-template": Contract.editorialMission
+        }
         [ Container.container Container.ContainerW6xl "px-4 sm:px-6"
             [ PageHeader.render lang route
                 ( PageHeader.pageHeaderSlots slots.heading slots.subtitle slots.breadcrumbs
                 )
-            , el "div" [ class_ "mt-12 max-w-3xl" ]
-                [ el "h2" [ class_ "text-3xl font-bold" ] [ text slots.mission.heading ]
-                , el "p" [ class_ "mt-6 text-xl opacity-80" ] [ text slots.mission.lead ]
-                , el "p" [ class_ "mt-6 text-base opacity-70" ] [ text slots.mission.body ]
+            , H.div { class: "mt-12 max-w-3xl" }
+                [ H.h2 { class: "text-3xl font-bold" } [ text slots.mission.heading ]
+                , H.p { class: "mt-6 text-xl opacity-80" } [ text slots.mission.lead ]
+                , H.p { class: "mt-6 text-base opacity-70" } [ text slots.mission.body ]
                 ]
             ]
         ]
     , renderValues slots.values
     ]
 
-renderValues :: ValuesSlots -> Html
+renderValues :: ValuesSlots -> JSX
 renderValues values =
-  el "section"
-    [ class_ "border-t border-base-200 py-16 sm:py-20"
-    , attr Contract.marker Contract.editorialValues
-    ]
+  H.section
+    { class: "border-t border-base-200 py-16 sm:py-20"
+    , "data-template": Contract.editorialValues
+    }
     [ Container.container Container.ContainerW6xl "px-4 sm:px-6"
-        [ el "div" [ class_ "max-w-2xl" ]
-            [ el "h2" [ class_ "text-3xl font-bold" ] [ text values.heading ]
-            , el "p" [ class_ "mt-4 opacity-70" ] [ text values.intro ]
+        [ H.div { class: "max-w-2xl" }
+            [ H.h2 { class: "text-3xl font-bold" } [ text values.heading ]
+            , H.p { class: "mt-4 opacity-70" } [ text values.intro ]
             ]
-        , el "dl" [ class_ "mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-3" ]
+        , H.dl { class: "mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-3" }
             (map renderValueItem (valueItems values.items))
         ]
     ]
 
-renderValueItem :: ValueItem -> Html
+renderValueItem :: ValueItem -> JSX
 renderValueItem item =
-  el "div" []
-    [ el "dt" [ class_ "font-semibold" ] [ text item.title ]
-    , el "dd" [ class_ "mt-2 text-sm opacity-70" ] [ text item.description ]
+  H.div {}
+    [ H.dt { class: "font-semibold" } [ text item.title ]
+    , H.dd { class: "mt-2 text-sm opacity-70" } [ text item.description ]
     ]

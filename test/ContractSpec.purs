@@ -14,7 +14,6 @@ import Data.Content as Content
 import App.Bun (exists, readTextFile)
 import App.Config (Config)
 import App.Form (contactFields, newsletterFields)
-import App.Html (Html, toJSX)
 import App.Layout.Head (componentCss, escapeJson, structuredData)
 import App.Layout.Shell (dropdownItemClass, dropdownPanelClass)
 import App.Layout.Page (renderDocumentWith, renderErrorPage)
@@ -57,6 +56,7 @@ import Data.Tuple (Tuple(..), snd)
 import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Policy.Contract as Policy
+import Solid.JSX (JSX)
 import Solid.Web.SSR (renderToString)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual, shouldNotEqual, shouldSatisfy)
@@ -97,8 +97,8 @@ renderStaticPage route lang = do
 
 -- | A bare node's server markup, for assertions about a fragment rather than a
 -- | document.
-markup :: Html -> Aff String
-markup node = liftEffect (renderToString (toJSX node)) >>= case _ of
+markup :: JSX -> Aff String
+markup node = liftEffect (renderToString node) >>= case _ of
   Right s -> pure s
   Left err -> pure ("render failed: " <> show err)
 

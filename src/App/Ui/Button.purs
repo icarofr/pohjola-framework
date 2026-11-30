@@ -1,11 +1,22 @@
 -- | DaisyUI button — vendor/daisyui/skills/daisyui/components/button.md
-module App.Ui.Button where
+-- |
+-- | Owns the closed variant/size sets and the class recipe. The two link
+-- | helpers emit real `<a href>` elements: navigation is a document request
+-- | (ADR-021), so there is nothing to intercept and no marker to attach.
+module App.Ui.Button
+  ( ButtonVariant(..)
+  , Size(..)
+  , btnClass
+  , buttonLink
+  , buttonLinkExternal
+  ) where
 
 import Prelude
 
-import App.Html (Html, class_, el, href, rel_, target_, text)
 import Data.I18n (Lang)
 import Data.Route (Route, routeUrl)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 data ButtonVariant
   = ButtonPrimary
@@ -35,23 +46,22 @@ btnClass v s = "btn " <> renderVariant v <> " " <> renderSize s
 
 -- | A styled anchor to a route.
 -- |
--- | A plain `<a href>` — navigation is a document request (ADR-021), so there
--- | is nothing to intercept and no marker to attach. The href is derived from
--- | the same `routeUrl` the sitemap and canonical links use.
-buttonLink :: { variant :: ButtonVariant, size :: Size, lang :: Lang, route :: Route } -> String -> Html
+-- | The href is derived from the same `routeUrl` the sitemap and canonical
+-- | links use, so a link cannot point somewhere the router would not accept.
+buttonLink :: { variant :: ButtonVariant, size :: Size, lang :: Lang, route :: Route } -> String -> JSX
 buttonLink props label =
-  el "a"
-    [ href (routeUrl props.lang props.route)
-    , class_ (btnClass props.variant props.size)
-    ]
+  H.a
+    { href: routeUrl props.lang props.route
+    , class: btnClass props.variant props.size
+    }
     [ text label ]
 
-buttonLinkExternal :: { variant :: ButtonVariant, size :: Size, href :: String } -> String -> Html
+buttonLinkExternal :: { variant :: ButtonVariant, size :: Size, href :: String } -> String -> JSX
 buttonLinkExternal props label =
-  el "a"
-    [ href props.href
-    , target_ "_blank"
-    , rel_ "noopener noreferrer"
-    , class_ (btnClass props.variant props.size)
-    ]
+  H.a
+    { href: props.href
+    , target: "_blank"
+    , rel: "noopener noreferrer"
+    , class: btnClass props.variant props.size
+    }
     [ text label ]

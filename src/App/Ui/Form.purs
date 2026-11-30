@@ -14,13 +14,18 @@ module App.Ui.Form
 
 import Prelude
 
-import App.Html (Html, action_, attr, class_, el, flag, for_, id_, method_, name_, placeholder_, rows_, text, type_)
 import Data.I18n (Lang, langTag)
 import Data.Maybe (Maybe(..))
+import DOM.HTML.Indexed.AutocompleteType as Autocomplete
+import DOM.HTML.Indexed.ButtonType as ButtonType
+import DOM.HTML.Indexed.FormMethod as FormMethod
+import DOM.HTML.Indexed.InputType as InputType
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 type FormConfig =
   { action :: String
-  , method :: String
+  , method :: FormMethod.FormMethod
   , lang :: Lang
   , honeypotName :: String
   }
@@ -42,63 +47,85 @@ type TextareaProps =
   , placeholder :: Maybe String
   }
 
-honeypotField :: String -> Html
+honeypotField :: String -> JSX
 honeypotField name =
-  el "div" [ class_ "absolute -left-[9999px]", attr "aria-hidden" "true" ]
-    [ el "label" [ for_ ("form-" <> name), class_ "label" ] [ text "Website" ]
-    , el "input"
-        [ type_ "text"
-        , id_ ("form-" <> name)
-        , name_ name
-        , attr "tabindex" "-1"
-        , attr "autocomplete" "off"
-        ]
-        []
+  H.div { class: "absolute -left-[9999px]", "aria-hidden": true }
+    [ H.label { for: ("form-" <> name), class: "label" } [ text "Website" ]
+    , H.input
+        ( { type: InputType.InputText
+          , id: ("form-" <> name)
+          , name: name
+          , tabIndex: -1
+          , autocomplete: Autocomplete.AutocompleteOff
+          }
+        )
     ]
 
-langField :: Lang -> Html
+langField :: Lang -> JSX
 langField lang =
-  el "input" [ type_ "hidden", name_ "lang", attr "value" (langTag lang) ] []
+  H.input { type: InputType.InputHidden, name: "lang", value: langTag lang }
 
-textField :: InputProps -> Html
-textField = inputFieldWith "text"
+textField :: InputProps -> JSX
+textField = inputFieldWith InputType.InputText
 
-emailField :: InputProps -> Html
-emailField = inputFieldWith "email"
+emailField :: InputProps -> JSX
+emailField = inputFieldWith InputType.InputEmail
 
-inputFieldWith :: String -> InputProps -> Html
+inputFieldWith :: InputType.InputType -> InputProps -> JSX
 inputFieldWith typ props =
-  el "fieldset" [ class_ "fieldset" ]
-    [ el "legend" [ class_ "fieldset-legend" ] [ text props.label ]
-    , el "input"
-        ( [ type_ typ, id_ props.id, name_ props.name, class_ "input" ]
-            <> (if props.required then [ flag "required" ] else [])
-            <> case props.placeholder of
-              Just ph -> [ placeholder_ ph ]
-              Nothing -> []
-        )
-        []
+  H.fieldset { class: "fieldset" }
+    [ H.legend { class: "fieldset-legend" } [ text props.label ]
+    , case props.placeholder of
+        Just ph ->
+          H.input
+            { type: typ
+            , id: props.id
+            , name: props.name
+            , class: "input"
+            , required: props.required
+            , placeholder: ph
+            }
+        Nothing ->
+          H.input
+            { type: typ
+            , id: props.id
+            , name: props.name
+            , class: "input"
+            , required: props.required
+            }
     ]
 
-textareaField :: TextareaProps -> Html
+textareaField :: TextareaProps -> JSX
 textareaField props =
-  el "fieldset" [ class_ "fieldset" ]
-    [ el "legend" [ class_ "fieldset-legend" ] [ text props.label ]
-    , el "textarea"
-        ( [ id_ props.id, name_ props.name, rows_ props.rows, class_ "textarea" ]
-            <> (if props.required then [ flag "required" ] else [])
-            <> case props.placeholder of
-              Just ph -> [ placeholder_ ph ]
-              Nothing -> []
-        )
-        []
+  H.fieldset { class: "fieldset" }
+    [ H.legend { class: "fieldset-legend" } [ text props.label ]
+    , case props.placeholder of
+        Just ph ->
+          H.textarea
+            { id: props.id
+            , name: props.name
+            , rows: props.rows
+            , class: "textarea"
+            , required: props.required
+            , placeholder: ph
+            }
+            []
+        Nothing ->
+          H.textarea
+            { id: props.id
+            , name: props.name
+            , rows: props.rows
+            , class: "textarea"
+            , required: props.required
+            }
+            []
     ]
 
-submitButton :: String -> Html
+submitButton :: String -> JSX
 submitButton label =
-  el "button" [ type_ "submit", class_ "btn btn-primary" ] [ text label ]
+  H.button { type: ButtonType.ButtonSubmit, class: "btn btn-primary" } [ text label ]
 
-formContainer :: FormConfig -> Array Html -> Html
+formContainer :: FormConfig -> Array JSX -> JSX
 formContainer cfg children =
-  el "form" [ action_ cfg.action, method_ cfg.method ]
+  H.form { action: cfg.action, method: cfg.method }
     ([ langField cfg.lang, honeypotField cfg.honeypotName ] <> children)

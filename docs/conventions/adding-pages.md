@@ -30,7 +30,9 @@ src/App/Features/<Name>/
    component per file, named PascalCase. Extract any distinct visual unit
    (a card, a form, a section, a sidebar) into its own file. `View.purs` is
    the orchestrator that composes them, not a dumping ground for inline
-   helpers. Components are pure: `Lang -> Data -> Html` (props in, Html out).
+   helpers. Components are pure: `Lang -> Data -> JSX` (props in, `JSX` out),
+   assembled from `Solid.DOM.HTML` (`H.div { class: … } [ … ]`) — typed elements,
+   not a string-tag builder.
 
 2. **`App/Ui/`** — shared primitives reused across features (Button, Card,
    Container, Social). A feature component promotes to `App/Ui/` when a
@@ -42,7 +44,7 @@ primitives — feature views never call `Container.container` or hand-write
 layout utility classes. Fill `PageTemplate` slots only.
 
 **Page layouts**: compose via `App.Ui.Templates.Render.renderPage` and a `PageTemplate`
-slot record in `View.purs`. Pick the template from [`page-architectures`](../specs/2026-08-31-page-architectures.md). Do not add `class_` in feature views.
+slot record in `View.purs`. Pick the template from [`page-architectures`](../specs/2026-08-31-page-architectures.md). Do not add `class_` or `class:` in feature views — both fail `make gate`.
 
 **Cross-feature imports are forbidden** (enforced by ContractSpec). Features
 compose through shared `App.Ui.Templates` / primitives and `App.Data.Fetch`, never by
@@ -57,7 +59,7 @@ importing a sibling feature's modules.
    one row per route, exhaustive by type
 5. Add **both** `App.Page` arms: `renderRoute` (pure; the browser hydrates it)
    and `pageRenderer` (the server's). One without the other does not compile
-6. `src/App/Features/<Name>/Page.purs` :: `render :: Lang -> Aff (Either AppError Html)`
+6. `src/App/Features/<Name>/Page.purs` :: `render :: Lang -> Aff (Either AppError JSX)`
    via `staticPage` (handler only)
 7. `src/App/Features/<Name>/View.purs` — `renderPage` + `PageTemplate` slots
    (see [`page-architectures`](../specs/2026-08-31-page-architectures.md); default scaffold uses `Editorial`)

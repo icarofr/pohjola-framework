@@ -114,16 +114,16 @@ async function runFixture(cwd, name, type, slug, { chrome = false } = {}) {
   // A view is a pure function of language; only a Page may be effectful.
   // Document chrome (including the form-status banner) belongs to
   // `App.Layout.Page`, so no view takes `FormStatus` on either kind of route.
-  assertIncludes(view, "Lang -> Html", `View returns Html (${name})`);
+  assertIncludes(view, "Lang -> JSX", `View returns JSX (${name})`);
   if (view.includes("FormStatus")) {
     console.error(`View must not take FormStatus (${name})`);
     process.exit(1);
   }
 
-  // A page's uniform shape is `Aff (Either AppError Html)`: the dispatch
+  // A page's uniform shape is `Aff (Either AppError JSX)`: the dispatch
   // (`App.Page.pageRenderer`) keeps one arm per route, so a static route
   // resolves immediately rather than having its own synchronous signature.
-  assertIncludes(page, "Aff (Either AppError Html)", `Page is effectful (${name})`);
+  assertIncludes(page, "Aff (Either AppError JSX)", `Page is effectful (${name})`);
 
   // `--chrome` wires the route into `App.Layout.Shell`'s single `navEntries`
   // list plus one `Labels` field. That list feeds the desktop navbar, the

@@ -110,7 +110,7 @@ gateSpec =
 
     it "feature views do not concatenate el tags" do
       files <- liftGlob Policy.featureViewGlobPatterns
-      offenders <- Scan.findForbiddenInFiles [ "el (" ] files
+      offenders <- Scan.findConcatenatedEl files
       offenders `shouldEqual` []
 
     it "the retired transport has not come back" do

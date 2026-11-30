@@ -73,8 +73,8 @@ renderer.
 `App.Page` is the route → view seam, and it has exactly two halves:
 
 ```purescript
-renderRoute :: Route -> Lang -> Html
-pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)
+renderRoute :: Route -> Lang -> JSX
+pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError JSX)
 ```
 
 - `renderRoute` is total and pure, and it is what `App.Browser.Entry` hydrates.

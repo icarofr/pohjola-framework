@@ -3,7 +3,8 @@ module App.Ui.Badge where
 
 import Prelude
 
-import App.Html (Html, class_, el, text)
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 data BadgeVariant = BadgePrimary | BadgeSecondary | BadgeTertiary | BadgeSuccess | BadgeWarning | BadgeError | BadgeNeutral
 type Variant = BadgeVariant
@@ -27,12 +28,11 @@ renderVariant = case _ of
   BadgeNeutral -> "badge-neutral"
 
 -- | Render a DaisyUI badge (default size: sm)
-badge :: BadgeVariant -> String -> Html
+badge :: BadgeVariant -> String -> JSX
 badge variant label =
   badgeSized BadgeSm variant label
 
-badgeSized :: BadgeSize -> BadgeVariant -> String -> Html
+badgeSized :: BadgeSize -> BadgeVariant -> String -> JSX
 badgeSized size variant label =
-  el "span"
-    [ class_ ("badge font-mono " <> renderSize size <> " " <> renderVariant variant) ]
+  H.span { class: ("badge font-mono " <> renderSize size <> " " <> renderVariant variant) }
     [ text label ]

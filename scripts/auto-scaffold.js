@@ -71,7 +71,7 @@ if (type === "static") {
 -- | The page body for this route and nothing else: document chrome belongs to
 -- | \`App.Layout.Page\`, so this returns the content the shell wraps.
 -- |
--- | \`Aff (Either AppError Html)\` is the uniform feature shape: \`App.Page\`
+-- | \`Aff (Either AppError JSX)\` is the uniform feature shape: \`App.Page\`
 -- | keeps one arm per route, and a static route simply resolves right away
 -- | instead of fetching. A \`Left\` is a fetch that failed; there is nothing
 -- | to fail at here.
@@ -81,12 +81,12 @@ import Prelude
 
 import App.Error (AppError)
 import App.Features.${name}.View (render${name})
-import App.Html (Html)
 import Data.Either (Either(..))
 import Data.I18n (Lang)
 import Effect.Aff (Aff)
+import Solid.JSX (JSX)
 
-render :: Lang -> Aff (Either AppError Html)
+render :: Lang -> Aff (Either AppError JSX)
 render lang = pure (Right (render${name} lang))
 `
   );
@@ -96,7 +96,6 @@ render lang = pure (Right (render${name} lang))
     `-- | ${name} page view — fills Editorial template slots only.
 module App.Features.${name}.View where
 
-import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types
@@ -110,8 +109,9 @@ import App.Ui.Templates.Types
 import Data.I18n (Lang, dict)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-render${name} :: Lang -> Html
+render${name} :: Lang -> JSX
 render${name} lang =
   renderPage lang ${name} (Editorial (pageSlots lang))
 
@@ -205,7 +205,7 @@ fetch${name} cfg id = fetchJson (cfg.postsApiBase <> "/posts/" <> show id)
     `-- | ${name} page — entry point with async data fetching (ADR-017).
 -- |
 -- | The fetch stays here, not in the view: a \`View.purs\` is a pure
--- | \`Lang -> Html\` so it can be rendered from a cached tree, and a \`Left\`
+-- | \`Lang -> JSX\` so it can be rendered from a cached tree, and a \`Left\`
 -- | from the service becomes a \`Left\` here rather than a half-built page.
 module App.Features.${name}.Page (renderDetail, renderList) where
 
@@ -215,19 +215,19 @@ import App.Config (Config)
 import App.Error (AppError)
 import App.Features.${name}.Service (fetch${name}, fetch${name}s)
 import App.Features.${name}.View (render${name}Detail, render${name}Error, render${name}List)
-import App.Html (Html)
 import Data.Either (Either(..))
 import Data.I18n (Lang)
 import Effect.Aff (Aff)
+import Solid.JSX (JSX)
 
-renderList :: Config -> Lang -> Aff (Either AppError Html)
+renderList :: Config -> Lang -> Aff (Either AppError JSX)
 renderList cfg lang = do
   result <- fetch${name}s cfg
   pure case result of
     Right items -> Right (render${name}List lang items)
     Left _ -> Right (render${name}Error lang)
 
-renderDetail :: Config -> Lang -> Int -> Aff (Either AppError Html)
+renderDetail :: Config -> Lang -> Int -> Aff (Either AppError JSX)
 renderDetail cfg lang id = do
   result <- fetch${name} cfg id
   pure case result of
@@ -244,7 +244,6 @@ module App.Features.${name}.View (render${name}Detail, render${name}Error, rende
 import Prelude
 
 import App.Features.${name}.Types (${name}, ${lower}Body, ${lower}Id, ${lower}Title)
-import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types
@@ -255,8 +254,9 @@ import App.Ui.Templates.Types
   )
 import Data.I18n (Lang, dict)
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-render${name}List :: Lang -> Array ${name} -> Html
+render${name}List :: Lang -> Array ${name} -> JSX
 render${name}List lang items =
   let
     d = (dict lang).${lower}
@@ -274,7 +274,7 @@ render${name}List lang items =
           )
       )
 
-render${name}Detail :: Lang -> ${name} -> Html
+render${name}Detail :: Lang -> ${name} -> JSX
 render${name}Detail lang item =
   let
     d = (dict lang).${lower}
@@ -297,7 +297,7 @@ render${name}Detail lang item =
           }
       )
 
-render${name}Error :: Lang -> Html
+render${name}Error :: Lang -> JSX
 render${name}Error lang = render${name}List lang []
 
 toCard :: Lang -> ${name} -> FeedCard

@@ -25,10 +25,10 @@ grows:
    expressions with `new Function`. This is the one guarantee in the CSP that is
    not a guarantee — and a framework whose selling point is "the compiler is the
    contract" cannot ship a policy it cannot justify.
-2. **A second rendering model.** The server renders `App.Html` to a `String`;
-   the client patches `#content` with SSE and trusts `data-*` markers to
-   re-attach behaviour. The two halves cannot share a type, so "does the client
-   agree with the server" is a question only a browser can answer.
+2. **A second rendering model.** The server rendered the `App.Html` ADT to a
+   `String`; the client patched `#content` with SSE and trusted `data-*` markers
+   to re-attach behaviour. The two halves could not share a type, so "does the
+   client agree with the server" was a question only a browser could answer.
 3. **Hand-written browser JavaScript for anything stateful.** The shell router
    (`dsShellRouterScript`, ~100 lines) owned `popstate`, SSE body parsing,
    `replaceChildren`, scroll restoration, and re-mounting anything the patch
@@ -41,21 +41,21 @@ The obvious move is islands: keep Datastar for the shell, add a Solid island for
 whatever needs real state. That spike works — SSR'd, hydrated, gate-covered, and
 smaller than Datastar plus a hand-written mounter.
 
-It was rejected because of what it does to the seam it crosses. `App.Html` holds
+It was rejected because of what it did to the seam it crossed. `App.Html` held
 one guarantee above all others (ADR-001): there is **no** unescaped string
 constructor, so a template author cannot introduce XSS. Embedding Solid-rendered
-markup in that tree requires splicing a `String` in raw:
+markup in that tree required splicing a `String` in raw:
 
 ```purescript
--- the Solid markup is escaped by Solid, correctly — but App.Html cannot
--- express "here is markup I trust". So the seam is a raw splice.
+-- the Solid markup is escaped by Solid, correctly — but App.Html could not
+-- express "here is markup I trust". So the seam was a raw splice.
 Html.render (el "div" [] [ text "before" ]) <> solidHtml
 ```
 
-That punctures the guarantee for every module that uses `App.Html`, to buy one
+That punctures the guarantee for every module that used `App.Html`, to buy one
 component. It also leaves Datastar, `unsafe-eval`, and the patch protocol in
 place — so the tree would carry *three* rendering models instead of two. Islands
-are the worst of the three options, not the compromise.
+were the worst of the three options, not the compromise.
 
 ## Decision
 
@@ -73,16 +73,24 @@ gate runs at every step:
 |---|---|---|
 | 1 | `App.Browser.PlateStage` + `App.Ui.Sdk` as the first real component | the hand-rolled scroll math, index arithmetic, and key handling |
 | 2 | `App.Layout.Document` renders the shell in `purs-solid` | `App.Html`'s role in `Page`/`Head` |
+| 2b | templates, primitives and feature views emit typed `JSX` directly | `App.Html` itself |
 | 3 | `Solid.Web.hydrate` in `App.Browser.Entry` replaces the shell router | `dsShellRouterScript`, history glue, plate re-mounting |
 | 4 | Forms post to `App.Server` with typed handlers | Datastar form bindings |
 | 5 | Delete `App.Datastar`, `App.DatastarShell`, `datastar.js` | the seam |
 
-`App.Html` itself is **not** deleted. It is re-based onto `JSX` — the same
-string-tag vocabulary the templates already use (`el "div" [ class_ "x" ] [ text
-"hi" ]`), building `Prop` values and handing them to `elementWith` — so the ~37
-modules that import it compile unchanged. It has no interpreter and no escaping
-pass of its own; escaping is Solid's, at Solid's single boundary. That is why the
-port did not need a rewrite of the template set to land the guarantee.
+`App.Html` was re-based onto `JSX` first: the same string-tag vocabulary the
+templates already used (`el "div" [ class_ "x" ] [ text "hi" ]`), building `Prop`
+values and handing them to `elementWith`. That let the ~37 modules importing it
+compile while the shell and the transport moved, and it is why the port did not
+need a rewrite of the template set to land the guarantee.
+
+It is **deleted** now (step 2b, 2026-11-30). Keeping it was a stopping point, not
+a destination: it had no interpreter and no escaping pass of its own, so all it
+still gave anyone was a second vocabulary — an import that skips the typed
+element index and re-opens the escaping question at review time for markup that
+was already settled. Every module now emits `Solid.DOM.HTML` directly
+(`H.div { class: … } [ text … ]`), `Policy.Contract` no longer allowlists the
+shim, and `class:` is banned in feature views so styling stays in the primitives.
 
 ## Evidence
 
@@ -163,8 +171,8 @@ What does *not* survive is server-driven control: Datastar's SSE patch told the
 client what to re-render. After this ADR the client owns rendering and the server
 owns data. Calling that HATEOAS would be generous.
 
-**`App.Html` retires as the *place the guarantee lives*, but its guarantee has to
-be re-anchored — and that is the sharp edge of this decision.**
+**`App.Html` stopped being the *place the guarantee lives*, and its guarantee had
+to be re-anchored — that was the sharp edge of this decision.**
 
 Solid ships its own `innerHTML` prop (documented as "**not** escaped: pass only
 trusted or sanitized HTML"), plus `Solid.DOM.element`, which accepts any
@@ -223,7 +231,8 @@ the surface quietly.
 - **Keep `App.Html` and add a typed `TrustedHtml` constructor** so the splice is
   explicit rather than implicit. Honest, but it narrows ADR-001 to "only one
   module may bypass escaping" while keeping the second runtime — the guarantee is
-  weakened to preserve a seam we are deleting anyway.
+  weakened to preserve a seam we were deleting anyway. (In the event the shim
+  outlived the transport by a few steps and then went too; see step 2b.)
 - **`purescript-deku`.** PureScript-native FRP with no JS runtime seam, but no
   hydration story as direct as Solid's `renderToString` + `hydrate`, and it
   replaces the view layer with a framework nothing else in the tree uses.

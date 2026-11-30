@@ -8,14 +8,15 @@ module App.Ui.EmptyState
 
 import Prelude
 
-import App.Html (Html, class_, el, text)
 import App.Ui.TextTone (TextTone(..), toneClass)
 import Data.Maybe (Maybe(..))
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 type EmptyStateProps =
   { title :: String
   , description :: String
-  , action :: Maybe Html
+  , action :: Maybe JSX
   }
 
 -- | Frozen class recipes — do not vary per feature.
@@ -28,17 +29,16 @@ emptyStateCardClass = "card bg-base-100 card-border max-w-lg mx-auto text-center
 emptyStateTitleClass :: String
 emptyStateTitleClass = "card-title justify-center text-2xl"
 
-emptyState :: EmptyStateProps -> Html
+emptyState :: EmptyStateProps -> JSX
 emptyState props =
-  el "section" [ class_ emptyStateSectionClass ]
-    [ el "div" [ class_ emptyStateCardClass ]
-        [ el "div" [ class_ "card-body items-center" ]
-            ( [ el "h3" [ class_ emptyStateTitleClass ] [ text props.title ]
-              , el "p" [ class_ ("text-base " <> toneClass Copy) ] [ text props.description ]
-              , case props.action of
-                  Just act -> el "div" [ class_ "card-actions justify-center" ] [ act ]
-                  Nothing -> text ""
-              ]
-            )
+  H.section { class: emptyStateSectionClass }
+    [ H.div { class: emptyStateCardClass }
+        [ H.div { class: "card-body items-center" }
+            [ H.h3 { class: emptyStateTitleClass } [ text props.title ]
+            , H.p { class: ("text-base " <> toneClass Copy) } [ text props.description ]
+            , case props.action of
+                Just act -> H.div { class: "card-actions justify-center" } [ act ]
+                Nothing -> H.div { class: "hidden" } []
+            ]
         ]
     ]

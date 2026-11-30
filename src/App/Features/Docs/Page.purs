@@ -5,7 +5,7 @@
 -- | is the only caller, and it matches the route once for the server tree and
 -- | the browser tree alike.
 -- |
--- | `Aff (Either AppError Html)` is deliberate while this route is static: the
+-- | `Aff (Either AppError JSX)` is deliberate while this route is static: the
 -- | signature is the shape every data-backed feature has, so `App.Page` keeps
 -- | one arm per route and a feature that starts fetching does not change the
 -- | dispatch's type. The `Left` case is the fetch failing; a static route has
@@ -16,10 +16,10 @@ import Prelude
 
 import App.Error (AppError)
 import App.Features.Docs.View (renderDocs)
-import App.Html (Html)
 import Data.Either (Either(..))
 import Data.I18n (Lang)
 import Effect.Aff (Aff)
+import Solid.JSX (JSX)
 
-render :: Lang -> Aff (Either AppError Html)
+render :: Lang -> Aff (Either AppError JSX)
 render lang = pure (Right (renderDocs lang))

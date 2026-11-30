@@ -3,8 +3,9 @@ module App.Ui.Stat where
 
 import Prelude
 
-import App.Html (Html, class_, el, text)
 import Data.Maybe (Maybe(..))
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX, text)
 
 type StatItem =
   { label :: String
@@ -12,17 +13,17 @@ type StatItem =
   , description :: Maybe String
   }
 
-statCard :: StatItem -> Html
+statCard :: StatItem -> JSX
 statCard props =
-  el "div" [ class_ "stat" ]
-    [ el "div" [ class_ "stat-title" ] [ text props.label ]
-    , el "div" [ class_ "stat-value text-primary" ] [ text props.value ]
+  H.div { class: "stat" }
+    [ H.div { class: "stat-title" } [ text props.label ]
+    , H.div { class: "stat-value text-primary" } [ text props.value ]
     , case props.description of
-        Just desc -> el "div" [ class_ "stat-desc" ] [ text desc ]
-        Nothing -> text ""
+        Just desc -> H.div { class: "stat-desc" } [ text desc ]
+        Nothing -> H.div { class: "stat-desc" } []
     ]
 
-statGrid :: Array StatItem -> Html
+statGrid :: Array StatItem -> JSX
 statGrid items =
-  el "div" [ class_ "stats stats-vertical bg-base-100 lg:stats-horizontal w-full" ]
+  H.div { class: "stats stats-vertical bg-base-100 lg:stats-horizontal w-full" }
     (map statCard items)

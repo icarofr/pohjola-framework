@@ -40,7 +40,6 @@ import Prelude
 import App.Error (AppError)
 import App.Form (FormStatus(..))
 import App.Form as Form
-import App.Html (Html, fromJSX, toJSX)
 import App.Layout.Document (documentHtml)
 import App.Layout.Head (Chrome, productionChrome)
 import App.Layout.Seo (documentOptions)
@@ -59,17 +58,17 @@ import Solid.DOM.HTML as H
 bodyClass :: String
 bodyClass = "bg-base-100 text-base-content"
 
-staticPage :: Html -> Aff (Either AppError Html)
+staticPage :: JSX -> Aff (Either AppError JSX)
 staticPage = pure <<< Right
 
 -- | The served document for a route, with no form status and no extra head.
-renderDocument :: String -> String -> Lang -> Route -> Html -> Effect String
+renderDocument :: String -> String -> Lang -> Route -> JSX -> Effect String
 renderDocument = renderDocumentWith productionChrome Nothing
 
-renderDocumentWith :: Chrome -> Maybe FormStatus -> String -> String -> Lang -> Route -> Html -> Effect String
-renderDocumentWith chrome status = renderDocumentExtraHeadWith chrome status mempty
+renderDocumentWith :: Chrome -> Maybe FormStatus -> String -> String -> Lang -> Route -> JSX -> Effect String
+renderDocumentWith chrome status = renderDocumentExtraHeadWith chrome status JSX.empty
 
-renderDocumentExtraHead :: Html -> String -> String -> Lang -> Route -> Html -> Effect String
+renderDocumentExtraHead :: JSX -> String -> String -> Lang -> Route -> JSX -> Effect String
 renderDocumentExtraHead extraHead = renderDocumentExtraHeadWith productionChrome Nothing extraHead
 
 -- | The whole document: the route-aware head from `App.Layout.Seo`, the site
@@ -77,25 +76,25 @@ renderDocumentExtraHead extraHead = renderDocumentExtraHeadWith productionChrome
 renderDocumentExtraHeadWith
   :: Chrome
   -> Maybe FormStatus
-  -> Html
+  -> JSX
   -> String
   -> String
   -> Lang
   -> Route
-  -> Html
+  -> JSX
   -> Effect String
 renderDocumentExtraHeadWith chrome status extraHead baseUrl nonce lang route content =
   map (either identity identity)
     ( documentHtml
         { lang: htmlLang lang
         , nonce
-        , head: [ toJSX extraHead ] <> headNodes
+        , head: [ extraHead ] <> headNodes
         , bodyClass
         , content: Component.element siteShell
             { lang
             , route
             , status: map (bannerFor lang) status
-            , content: toJSX content
+            , content
             }
         , scripts: []
         }
@@ -136,10 +135,8 @@ renderErrorPage chrome nonce lang statusCode =
     message = if statusCode == 404 then d.common.error404 else d.common.error500
   in
     renderDocumentWith chrome Nothing "" nonce lang Home
-      ( fromJSX
-          ( H.div { class: "mx-auto max-w-3xl px-6 py-24 text-center" }
-              [ H.h1 { class: "text-5xl font-bold" } [ JSX.text (show statusCode) ]
-              , H.p { class: "mt-4 text-lg opacity-70" } [ JSX.text message ]
-              ]
-          )
+      ( H.div { class: "mx-auto max-w-3xl px-6 py-24 text-center" }
+          [ H.h1 { class: "text-5xl font-bold" } [ JSX.text (show statusCode) ]
+          , H.p { class: "mt-4 text-lg opacity-70" } [ JSX.text message ]
+          ]
       )

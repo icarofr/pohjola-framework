@@ -5,15 +5,15 @@
 -- | genuinely is a mission-and-principles page.
 module App.Features.Guarantees.View where
 
-import App.Html (Html)
 import App.Ui.Templates.PageHeader as PageHeader
 import App.Ui.Templates.Render (renderPage)
 import App.Ui.Templates.Types (ActionTarget(..), HubSlots, PageTemplate(..), hubCardTriple, hubSlots)
 import Data.Content (ciConfigUrl, htmlSourceUrl, policyGateUrl)
 import Data.I18n (Lang, dict)
 import Data.Route (Route(..))
+import Solid.JSX (JSX)
 
-renderGuarantees :: Lang -> Html
+renderGuarantees :: Lang -> JSX
 renderGuarantees lang =
   renderPage lang Guarantees (Hub (guaranteesSlots lang))
 

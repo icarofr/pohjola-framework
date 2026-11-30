@@ -34,8 +34,8 @@ _Avoid_: Path, URL
 
 **App.Page**:
 The route → view seam, and deliberately **two** total matches over `Route`:
-- `renderRoute :: Route -> Lang -> Html` — pure, and the tree the browser hydrates.
-- `pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError Html)` — the effectful half the server calls; static routes are `pure (Right (view lang))`.
+- `renderRoute :: Route -> Lang -> JSX` — pure, and the tree the browser hydrates.
+- `pageRenderer :: Config -> RenderCtx -> Route -> Lang -> Aff (Either AppError JSX)` — the effectful half the server calls; static routes are `pure (Right (view lang))`.
 A route with one arm and not the other does not compile, so "server renders it, client cannot hydrate it" is unrepresentable.
 _Avoid_: Router, dispatcher — there is no client router
 

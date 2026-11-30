@@ -5,11 +5,18 @@
 
 ## ADR-017 amendment (2026-11-30) — the ADT is gone; its guarantee moved
 
-`App.Html` no longer owns a renderer. It is a 190-line **builder** that keeps the
-`el "div" [ class_ "x" ] [ text "hi" ]` vocabulary the ported templates were
-written in, and it compiles each call to an ordinary Solid `JSX` node
-(`elementWith`). There is no second interpreter, no second escaping pass, and no
-`Html -> String`.
+`App.Html` is **deleted**. It had already stopped owning a renderer: it was a
+190-line builder keeping the `el "div" [ class_ "x" ] [ text "hi" ]` vocabulary
+the ported templates were written in, compiling each call to a Solid `JSX` node.
+Its last job was to be a second vocabulary, and that is the part that cost more
+than it paid — a module could import `el` and skip the typed element index, and
+the escaping question came back at review time for markup that was already
+supposed to be settled.
+
+Every module now emits typed `Solid.DOM.HTML` directly — `H.div { class: … } [
+text … ]` — with `DOM.HTML.Indexed` constructors for `input`/`form`/`button`
+attributes. There is no second interpreter, no second escaping pass, no
+`Html -> String`, and no shim import for a reviewer to audit.
 
 The decision this ADR actually protects — *the tree has exactly one escaping
 boundary, and no constructor punches through it* — is now enforced in two

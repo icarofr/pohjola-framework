@@ -5,7 +5,6 @@ module App.Ui.Templates.Form
 
 import Prelude
 
-import App.Html (Html, attr, class_, el)
 import App.Ui.Container as Container
 import App.Ui.Form as UiForm
 import App.Ui.Templates.Contract as Contract
@@ -14,21 +13,24 @@ import App.Ui.Templates.Types (FormField(..), FormSlots)
 import Data.I18n (Lang)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route)
+import DOM.HTML.Indexed.FormMethod as FormMethod
+import Solid.DOM.HTML as H
+import Solid.JSX (JSX)
 
-renderForm :: Lang -> Route -> FormSlots -> Html
+renderForm :: Lang -> Route -> FormSlots -> JSX
 renderForm lang route slots =
-  el "section"
-    [ class_ "py-16 sm:py-20"
-    , attr Contract.marker Contract.formPage
-    ]
+  H.section
+    { class: "py-16 sm:py-20"
+    , "data-template": Contract.formPage
+    }
     [ Container.container Container.ContainerW2xl "px-4 sm:px-6"
         [ PageHeader.render lang route
             ( PageHeader.pageHeaderSlots slots.title slots.subtitle slots.breadcrumbs
             )
-        , el "div" [ class_ "mt-12" ]
+        , H.div { class: "mt-12" }
             [ UiForm.formContainer
                 { action: slots.action
-                , method: "POST"
+                , method: FormMethod.POST
                 , lang
                 , honeypotName: "website"
                 }
@@ -39,7 +41,7 @@ renderForm lang route slots =
         ]
     ]
 
-renderField :: FormField -> Html
+renderField :: FormField -> JSX
 renderField = case _ of
   FormText field ->
     UiForm.textField
