@@ -6,7 +6,7 @@
 ## Context
 
 ADR-001 chose a hand-rolled `Html` ADT over Halogen/Smolder/Flame/Deku. The
-decision kept the SSR/Alpine split clean but left no component convention:
+decision kept the render seam clean but left no component convention:
 features were flat `View.purs` files with inline render helpers, and
 width-constrained wrappers (`mx-auto max-w-*`) were hand-written at every
 call site.
@@ -48,7 +48,7 @@ src/App/Features/<Name>/
   Service.purs           # Data-backed features only
 ```
 
-Components are pure functions: `Lang -> Data -> Html` (props in, Html out).
+Components are pure functions: `Lang -> Data -> JSX` (props in, `JSX` out).
 One component per file, PascalCase filename. Extract any distinct visual
 unit into its own file — a card, a form, a section, a sidebar. `View.purs`
 is the orchestrator that composes them, not a dumping ground for inline
@@ -70,9 +70,9 @@ direction is one-way.
 All width-constrained wrappers go through:
 
 ```purescript
-container :: String -> String -> Array Html -> Html
-container maxW extraClass children
--- <div class="container mx-auto px-4 sm:px-6 lg:px-8 {maxW} {extraClass}">{children}</div>
+container :: ContainerWidth -> String -> Array JSX -> JSX
+container width extraClass children
+-- <div class="container mx-auto px-4 sm:px-6 lg:px-8 {maxW width} {extraClass}">{children}</div>
 ```
 
 DaisyUI's `container` class provides full-width behaviour inside flex parents.

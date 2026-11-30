@@ -13,7 +13,7 @@ This is Pohjola's answer to "which layout?" — a small, enforced catalog instea
 2. **Pick `PageTemplate`** and slot builders from `App.Ui.Templates.Types`.
 3. **Fill slots only** in `View.purs`. `Page.purs` is the handler.
 4. **Wire** with `make new-feature NAME=X WIRE=1` when adding a route.
-5. **If no row fits** → extend `App.Ui.Templates.*` + `Types.purs` slots; never add `class_` in features.
+5. **If no row fits** → extend `App.Ui.Templates.*` + `Types.purs` slots; never add `class_` or `class:` in features.
 
 Site chrome (navbar, drawer, footer) stays in `App.Layout.Shell` — not in page templates.
 
@@ -52,7 +52,7 @@ Do not duplicate `<h1>` / lead copy in feature views — pass `title` / `subtitl
 | `Hub` for long prose | Hub is card grid, not article body | `Editorial` |
 | `Editorial` for marketing hero + feature grid | Missing landing sections | `Landing` |
 | `import App.Ui.Form` in features | Gate forbids primitives in views | `Form` `PageTemplate` + slots |
-| `class_` or `App.Ui.Card` in features | Breaks ADR-012; fails `make gate` | Slots + templates |
+| `class_`, `class:`, or `App.Ui.Card` in features | Breaks ADR-012; fails `make gate` | Slots + templates |
 | Freestyle daisyUI from model memory | Stale syntax, drift | Vendor skill doc → `App.Ui.*` primitive |
 | New page type without new template | Forces wrong archetype | Extend `Templates.*` + `Policy.Contract` closed set |
 
@@ -66,7 +66,7 @@ Do not duplicate `<h1>` / lead copy in feature views — pass `title` / `subtitl
 
 ## Verification
 
-- `make gate` — no `class_` in features, closed template surface
+- `make gate` — no `class_`/`class:` in features, closed template surface
 - `make test` — `TemplateContractSpec` structural markers
 - `make eval EVAL=10-ui-archetypes CHECK=1` — policy + doc presence
 - `make eval EVAL=12-add-ui-component CHECK=1` — after template/primitive changes

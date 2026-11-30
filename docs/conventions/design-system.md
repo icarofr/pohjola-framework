@@ -22,7 +22,7 @@ Pohjola uses DaisyUI 5 + **closed page templates** so agents fill typed slots in
 
 ## 2. Core Design Rules
 
-* **DaisyUI boundary**: Templates and `App.Ui` primitives own class strings. Feature views pass slots only; no `class_`.
+* **DaisyUI boundary**: Templates and `App.Ui` primitives own class strings. Feature views pass slots only; no `class_`, and no `class:` either once a view assembles typed elements directly.
 * **Single Primary Action Rule**: At most ONE primary button (`ButtonPrimary`) per screen. Other actions use outline/ghost/link.
 * **At Most One Eyebrow**: At most one badge/eyebrow per section.
 * **Contrast Floor**: Aim for WCAG AA (4.5:1); manual review until automated.
@@ -45,7 +45,7 @@ this table went stale here once already (it named `Posts/View.purs` and
 `Contact/View.purs`, both since removed) while a second copy there
 didn't get the same fix.
 
-**ADR-012:** feature `View.purs` / `Components/` must not call `class_` or import primitive modules — enforced by `make gate`.
+**ADR-012:** feature `View.purs` / `Components/` must not call `class_`, must not build markup with `class:`, and must not import primitive modules — enforced by `make gate`.
 
 Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chrome: `App.Layout.Shell` (a Solid component, not a template — see `chrome-checklist.md`).
 
@@ -72,7 +72,7 @@ Contract markers: `App.Ui.Templates.Contract` (`data-template="…"`). Shell chr
 ## 5. Pre-Ship UI Scorecard
 
 1. [ ] Only ONE primary CTA on the screen.
-2. [ ] Views use `App.Ui.Templates.renderPage` — **no `class_`** (`make gate`).
+2. [ ] Views use `App.Ui.Templates.renderPage` — **no `class_` or `class:`** (`make gate`).
 3. [ ] At most one eyebrow per section.
 4. [ ] Text contrast reviewed for WCAG AA.
 5. [ ] Click targets meet 44×44px minimum.

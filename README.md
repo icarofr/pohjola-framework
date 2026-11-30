@@ -69,7 +69,7 @@ pageRenderer _cfg _ctx route lang = case route of
 ```
 
 ```purescript
--- Feature views fill template slots only (no class_ / layout soup).
+-- Feature views fill template slots only (no class_ / class: / layout soup).
 -- See src/App/Features/About/View.purs
 
 renderAbout :: Lang -> JSX
@@ -149,7 +149,7 @@ Pohjola's guarantees are not documentation conventions. They are mechanically ve
 - [x] **Scrutinized FFI Floor**: Foreign JavaScript imports are restricted to the allowlisted modules in `Policy.Contract` (the ui-sdk seam, the shell's task queue, the disclosure reader, the plate invoker's delegation, and the Bun/SQL adapters).
 - [x] **Pinned Security Policy (CSP)**: `script-src 'nonce-<random>' 'self'`, verified byte-exact in `test/ContractSpec.purs`.
 - [x] **One renderer**: the server and the browser share `App.Page.renderRoute`; hydration agreement is an e2e assertion, not a hope.
-- [x] **UI Archetype Policy**: `make gate` requires `Templates.Render` in every View; `class_` is banned (`Policy.Contract` + `Test.Gate`).
+- [x] **UI Archetype Policy**: `make gate` requires `Templates.Render` in every View; `class_` and `class:` are banned there too (`Policy.Contract` + `Test.Gate`).
 - [x] **Total multilingual routing**: Derived via `routing-duplex`; missing translations or routes fail at compile time (`allLangs`: En, Fr, Pt).
 - [x] **Agent evals**: `make eval EVAL=10-ui-archetypes CHECK=1` (and matching evals for page/chrome/UI) after convention changes.
 

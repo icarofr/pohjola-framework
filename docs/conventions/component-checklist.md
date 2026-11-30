@@ -19,7 +19,7 @@ Need UI on a feature page?
          → App.Ui.* module (this checklist §3)
 ```
 
-Feature `View.purs` and `Components/*.purs` **never** call `class_` or import `App.Ui.*` primitives — enforced by `make gate`.
+Feature `View.purs` and `Components/*.purs` **never** call `class_`, never assemble markup with `class:`, and never import `App.Ui.*` primitives — enforced by `make gate`.
 
 ## 1. Feature pages (agents start here)
 
@@ -39,7 +39,7 @@ Feature `View.purs` and `Components/*.purs` **never** call `class_` or import `A
 
 ```purescript
 renderPage lang MyRoute status (Editorial (pageSlots lang))
--- or Hub, Landing, Feed, Article, Schedule, Form — slots only, no class_
+-- or Hub, Landing, Feed, Article, Schedule, Form — slots only, no class_/class:
 ```
 
 In-page titles use `PageHeader` inside templates (`page-header`, `page-header-breadcrumbs`, `page-header-body` markers) — features pass `title` / `subtitle` / `breadcrumbs` via slots only.

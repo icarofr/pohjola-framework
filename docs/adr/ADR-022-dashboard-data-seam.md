@@ -5,10 +5,11 @@
 
 ## Context
 
-`renderRoute :: Route -> Lang -> Html` is total and pure, which is exactly why the
-server and the hydrating client agree on the tree. `Html` cannot cross the wire, so
-a dashboard that needs *live* data cannot reuse `renderRoute` for a client-side
-fetch. The tooling facts were spiked and are settled:
+`renderRoute :: Route -> Lang -> JSX` is total and pure, which is exactly why the
+server and the hydrating client agree on the tree. A `JSX` tree is built by the
+server and re-run by the same code in the browser; it is not a payload a client
+can fetch, so a dashboard that needs *live* data cannot reuse `renderRoute` for a
+client-side fetch. The tooling facts were spiked and are settled:
 
 - `Solid.Router.Query` is unusable here. Its `foreign.js` imports
   `@solidjs/router`, which is not installed and, per

@@ -6,8 +6,8 @@
 -- |
 -- | Callers name a PhotoSlot; the width ladder, rung cap and `sizes` stay in
 -- | this module, so there is exactly one copy of each. `slotSizes` and
--- | `bleedPreloadAttrs` are also read by `App.Layout.HeadSolid`, which preloads
--- | the hero — that is why they are data rather than markup.
+-- | `bleedPreloadAttrs` are also read by `App.Layout.Head`, which preloads the
+-- | hero — that is why they are data rather than markup.
 -- |
 -- | Emits `JSX` (ADR-017). The ladder maths did not change when the emitter
 -- | did; the `ActionTarget` link helpers that used to need a second module
@@ -128,7 +128,7 @@ smallestRung rungs = case uncons rungs of
   Just { head, tail } -> [ foldl (\acc rung -> if rung.width < acc.width then rung else acc) head tail ]
 
 -- | The preload's attributes, as data. The `<link>` itself is built by
--- | `App.Layout.HeadSolid`, which owns the document head.
+-- | `App.Layout.Head`, which owns the document head.
 type BleedPreload =
   { href :: String
   , srcset :: String

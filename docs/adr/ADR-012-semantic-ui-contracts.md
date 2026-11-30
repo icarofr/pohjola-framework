@@ -17,7 +17,9 @@ Research (StyleX ergonomics, then a shadcn registry POC) argued for:
 3. **Typed page APIs** — records in, HTML out — so agents compose rather than invent layout.
 
 DaisyUI is the **component vocabulary** inside `App.Ui` / Templates; it is not
-the contract itself. The contract is: feature modules never emit `class_`.
+the contract itself. The contract is: feature modules never emit a class string
+— neither as `class_` nor as the `class:` prop — so there is no second spelling
+of the ban to slip past.
 
 ## Decision
 
@@ -30,9 +32,16 @@ the contract itself. The contract is: feature modules never emit `class_`.
 | Markers | `App.Ui.Templates.Contract` | `data-template="…"` constants |
 | Semantic tokens | `App.Ui.TextTone` | `toneClass` (feature opacity ban) |
 
-Feature `View.purs` and `Components/*.purs` **must not** call `class_` or
-assemble DaisyUI/Tailwind class strings. They pass localized strings and
-routes into template slot records only.
+Feature `View.purs` and `Components/*.purs` **must not** call `class_`, **must
+not** pass `class:` when they do assemble a typed element, and must not assemble
+DaisyUI/Tailwind class strings. They pass localized strings and routes into
+template slot records only.
+
+The second half of that sentence is not decoration. Once features emit
+`Solid.DOM.HTML` directly (ADR-017's last step), `class:` became reachable
+without importing anything — `H.div { class: "p-4" }` needs no primitive. The
+scanner bans the substring, not the import, so the rule survives the change in
+how markup is spelled.
 
 ### DaisyUI's role
 

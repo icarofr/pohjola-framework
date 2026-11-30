@@ -15,7 +15,7 @@
 
 ## Do not
 
-- Call `class_` or assemble DaisyUI/Tailwind strings in `App.Features/*/View.purs` or `Components/`.
+- Call `class_`, build markup with `class:`, or assemble DaisyUI/Tailwind strings in `App.Features/*/View.purs` or `Components/`.
 - Intercept clicks or add a client router. A link is `<a href="…">`; prefetch is one nonced `<script type="speculationrules">` emitted by `App.Layout.Prefetch` and placed in the head by `App.Layout.Seo` (ADR-021).
 - Construct a `<script>` element or reach for `Solid.DOM.element` outside the three allowlisted modules (`Policy.scriptAllowlist`, `Policy.untypedElementAllowlist`).
 - Import `App.Ui.Card`, `Container`, `Prose`, `Alert`, `Badge`, `Form`, … from feature views, or assemble `class:` props there — a view fills slots and emits at most a `Solid.JSX` node.

@@ -6,7 +6,7 @@ PureScript 0.15.16 + Bun SSR **multi-page app** (ADR-021). `purs-solid` renders 
 - dist/ public static; dist-server/ private bundle
 - No unescaped-HTML constructor: `innerHTML` is banned in `src/` (`Policy.Contract.bannedSubstrings`, ADR-017). Build markup with typed `Solid.DOM.HTML` (`H.div { class: … } [ text … ]`). Every template, primitive, and feature view emits `JSX` this way; there is no string-tag shim left in the tree, so a view has no second vocabulary to drift into. Interactivity is typed signals in `App.Layout.Shell` / `App.Ui.Sdk` — never a hand-written `onclick` string.
 - FFI: `Policy.Contract.ffiAllowlist`. Extend `App.Bun` for new Bun primitives; do not add a module without ADR-003.
-- make gate = Policy.Law catalog needles + Policy.Contract scans. No class_ in Features. Every View.purs imports App.Ui.Templates.Render.
+- make gate = Policy.Law catalog needles + Policy.Contract scans. No class_ or class: in Features. Every View.purs imports App.Ui.Templates.Render.
 - CSP pinned in ContractSpec: `script-src 'nonce-…' 'self'`. No `unsafe-eval`, no `strict-dynamic`, no `unsafe-inline`. Do not widen it.
 - Do not implement ADR-010 (withdrawn by ADR-017). App.Auth (ADR-002, Lucia session pattern) and App.Users (users + oauth_accounts tables) are implemented — no login UI or OAuth provider wired yet. Do not wire requireAuth into a mutating route without `App.Server.sameOriginOk` (ADR-005) — see GUARANTEES.md.
 - Licence: Apache 2.0 (spirit: `LICENCE.md`). Do not paste private app names into this public tree.
