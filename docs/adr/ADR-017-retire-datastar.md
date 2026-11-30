@@ -133,7 +133,7 @@ pre-existing Bun/SQL seams — all allowlisted in `Policy.Contract` per ADR-003
 rather than added silently. The ui-sdk seam and the plate invoker's delegation
 were on that list until ADR-023 deleted their only callers.
 
-**The suite covers the document the server actually sends.** 212/212 unit and
+**The suite covers the document the server actually sends.** 214/214 unit and
 contract tests, 28/28 gates, and 66/66 end-to-end tests pass. `ContractSpec`
 renders through the production assembly (`App.Layout.Shell` inside
 `App.Layout.Document`), not a test-only shell.
