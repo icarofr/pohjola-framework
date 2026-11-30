@@ -24,6 +24,7 @@ import Test.LangDetectSpec as LangDetectSpec
 import Test.LoggerSpec as LoggerSpec
 import Test.ServerSpec as ServerSpec
 import Test.TemplateContractSpec as TemplateContractSpec
+import Test.Ui.TextToneSpec as TextToneSpec
 import Test.UsersSpec as UsersSpec
 import Test.View.ViewSpec as ViewSpec
 import Test.Spec.Reporter (consoleReporter)
@@ -41,6 +42,7 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   ShellSpec.spec
   SitemapSpec.spec
   TemplateContractSpec.spec
+  TextToneSpec.spec
   LangDetectSpec.spec
   LoggerSpec.spec
   RateLimitSpec.spec
