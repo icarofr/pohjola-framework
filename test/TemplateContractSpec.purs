@@ -18,11 +18,12 @@ import App.Features.Docs.View as Docs
 import App.Features.Guarantees.View as Guarantees
 import App.Features.Home.View as Home
 import App.Ui.Templates.Contract as Contract
-import Data.Content (ciConfigUrl, htmlSourceUrl, policyGateUrl)
+import Data.Content (ServiceId(..), ciConfigUrl, htmlSourceUrl, policyGateUrl)
 import App.Ui.Templates.Form as Form
 import App.Ui.Templates.Types (FormField(..))
 import Data.Array (length)
 import Data.I18n (Lang(..), dict)
+import Data.Foldable (for_)
 import Data.Maybe (Maybe(..))
 import Data.Route (Route(..))
 import Data.String.Common (split) as String
@@ -53,6 +54,21 @@ spec = do
         StrAssert.shouldContain html (dict En).services.sectionHeadline
         StrAssert.shouldContain html "md:grid-cols-3"
         StrAssert.shouldContain html "card-border"
+
+      -- The three card illustrations are committed SVGs that used to be
+      -- referenced only by `Data.Content` and rendered by nobody, so no check
+      -- could tell them apart from a file someone meant to delete. Asserting
+      -- the `<img>` is what makes "the artwork is on the page" a claim with
+      -- evidence behind it rather than a reading of the template.
+      it "home feature cards render their own illustration" do
+        html <- markup (Home.renderHome En)
+        for_ [ 1, 2, 3 ] \n ->
+          StrAssert.shouldContain html ("/images/service-" <> show n <> ".svg")
+
+      it "every card illustration has its own localized alt text" do
+        html <- markup (Home.renderHome En)
+        for_ [ ServiceId "service-1", ServiceId "service-2", ServiceId "service-3" ] \sid ->
+          StrAssert.shouldContain html ("alt=\"" <> ((dict En).services.serviceCopy sid).imageAlt <> "\"")
 
       it "about renders unified page header, mission, and six value items" do
         html <- markup (About.renderAbout En)

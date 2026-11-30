@@ -51,7 +51,16 @@ serviceFeatureTriple lang =
   let
     copy = (dict lang).services.serviceCopy
     toFeature service =
-      { title: (copy service.id).title, description: (copy service.id).description }
+      let
+        c = copy service.id
+      in
+        { title: c.title
+        , description: c.description
+        , imageUrl: service.imageUrl
+        , imageAlt: c.imageAlt
+        , imageWidth: service.imageWidth
+        , imageHeight: service.imageHeight
+        }
   in
     { one: toFeature services.one
     , two: toFeature services.two

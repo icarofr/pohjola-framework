@@ -73,7 +73,15 @@ renderFeatureItem :: ServiceFeature -> JSX
 renderFeatureItem feature =
   H.div { "data-template": Contract.landingFeatureItem }
     [ Card.card Card.defaultCardOptions
-        [ Card.cardBody
+        [ Card.cardFigure
+            ( Card.cardImage
+                { src: feature.imageUrl
+                , alt: feature.imageAlt
+                , width: feature.imageWidth
+                , height: feature.imageHeight
+                }
+            )
+        , Card.cardBody
             [ Card.cardTitle feature.title
             , Card.cardText feature.description
             ]

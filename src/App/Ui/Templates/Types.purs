@@ -77,7 +77,20 @@ type LandingHeroSlots =
   , secondaryTarget :: ActionTarget
   }
 
-type ServiceFeature = { title :: String, description :: String }
+-- | One card in the Landing feature grid.
+-- |
+-- | The image is the card's subject, not an accent: `Data.Content.services`
+-- | ships one illustration per claim, and a grid that drops them leaves three
+-- | committed SVGs served to nobody. Widths and heights are carried so the
+-- | `<img>` reserves its box before the file arrives.
+type ServiceFeature =
+  { title :: String
+  , description :: String
+  , imageUrl :: String
+  , imageAlt :: String
+  , imageWidth :: Int
+  , imageHeight :: Int
+  }
 
 type LandingFeatureSlots =
   { eyebrow :: String

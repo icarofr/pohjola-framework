@@ -75,6 +75,9 @@ type ServiceCopy =
   { title :: String
   , description :: String
   , actionLabel :: String
+  -- | Alt text for the card's illustration. It names what the picture shows,
+  -- | which is not the title beside it and not the description under it.
+  , imageAlt :: String
   }
 
 type Dictionary =
@@ -219,18 +222,21 @@ en =
             { title: "PureScript Type Safety"
             , description: "Total pattern matching, no null, and escaping at one boundary: Solid's value boundary, with the unescaped-HTML prop banned in src/. A route your code doesn't handle is a compile error, not a 3am page."
             , actionLabel: "See the guarantees"
+            , imageAlt: "A route value matched exhaustively: every constructor handled, none left to a runtime default"
             }
           ServiceId "service-2" ->
             { title: "Bun-Native Speed"
             , description: "No Node cold start, no module-resolution tax: Bun serves and rebuilds natively. The dev server restarts before you've moved your cursor back to the browser."
             , actionLabel: "Learn more"
+            , imageAlt: "One request answered in one pass: a document rendered to a string and sent, with no stream and no fragment branch"
             }
           ServiceId "service-3" ->
             { title: "Solid Rendering, No Router"
             , description: "Pages are typed Solid views rendered to a string on the server and hydrated from the same tree. Navigation is a plain document request, warmed by Speculation Rules instead of a client router."
             , actionLabel: "Learn more"
+            , imageAlt: "A link followed as a document request, prefetched on hover, with no client router in between"
             }
-          _ -> { title: "", description: "", actionLabel: "" }
+          _ -> { title: "", description: "", actionLabel: "", imageAlt: "" }
       }
   , cta:
       { heading: "Start with `make dev`"
@@ -353,18 +359,21 @@ fr =
             { title: "Sécurité de typage PureScript"
             , description: "Filtrage total par motif, aucun null, et un échappement à une seule frontière : celle des valeurs de Solid, avec la propriété HTML non échappée interdite dans src/. Une route non gérée par votre code est une erreur de compilation, pas un incident à 3h du matin."
             , actionLabel: "Voir les garanties"
+            , imageAlt: "Une valeur de route filtrée de façon exhaustive : chaque constructeur traité, aucun abandonné à un défaut d'exécution"
             }
           ServiceId "service-2" ->
             { title: "Vitesse native Bun"
             , description: "Pas de démarrage à froid façon Node, pas de coût de résolution de modules: Bun sert et recompile nativement. Le serveur de développement redémarre avant que vous n'ayez reposé le curseur sur le navigateur."
             , actionLabel: "En savoir plus"
+            , imageAlt: "Une requête traitée en une seule passe : un document rendu en chaîne et envoyé, sans flux ni branche de fragment"
             }
           ServiceId "service-3" ->
             { title: "Rendu Solid, sans routeur"
             , description: "Les pages sont des vues Solid typées, rendues en chaîne sur le serveur et hydratées depuis le même arbre. La navigation reste une requête de document, préchauffée par les Speculation Rules plutôt que par un routeur client."
             , actionLabel: "En savoir plus"
+            , imageAlt: "Un lien suivi comme une requête de document, préchargé au survol, sans routeur client entre les deux"
             }
-          _ -> { title: "", description: "", actionLabel: "" }
+          _ -> { title: "", description: "", actionLabel: "", imageAlt: "" }
       }
   , cta:
       { heading: "Commencez avec `make dev`"
@@ -487,18 +496,21 @@ pt =
             { title: "Segurança de tipos PureScript"
             , description: "Correspondência de padrões total, sem nulls, e escaping numa única fronteira: a das valores do Solid, com a prop HTML não escapada proibida em src/. Uma rota que o seu código não trata é um erro de compilação, não um incidente às 3 da manhã."
             , actionLabel: "Ver as garantias"
+            , imageAlt: "Um valor de rota tratado de forma exaustiva: cada construtor coberto, nenhum entregue a um padrão de execução"
             }
           ServiceId "service-2" ->
             { title: "Velocidade nativa do Bun"
             , description: "Sem arranque a frio à maneira do Node, sem custo de resolução de módulos: o Bun serve e recompila nativamente. O servidor de desenvolvimento reinicia antes de voltar a colocar o cursor no navegador."
             , actionLabel: "Saiba mais"
+            , imageAlt: "Um pedido respondido numa só passagem: um documento renderizado para string e enviado, sem fluxo nem ramo de fragmento"
             }
           ServiceId "service-3" ->
             { title: "Renderização Solid, sem router"
             , description: "As páginas são vistas Solid tipadas, renderizadas para string no servidor e hidratadas a partir da mesma árvore. A navegação continua a ser um pedido de documento, pré-aquecido por Speculation Rules em vez de um router cliente."
             , actionLabel: "Saiba mais"
+            , imageAlt: "Uma ligação seguida como pedido de documento, pré-carregada ao passar o rato, sem router cliente pelo meio"
             }
-          _ -> { title: "", description: "", actionLabel: "" }
+          _ -> { title: "", description: "", actionLabel: "", imageAlt: "" }
       }
   , cta:
       { heading: "Comece com `make dev`"
