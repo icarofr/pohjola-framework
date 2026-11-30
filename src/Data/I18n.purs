@@ -206,7 +206,7 @@ en =
   , hero:
       { eyebrow: "PureScript on Bun"
       , headline: "A framework built on guarantees, not conventions"
-      , body: "Every route, translation, and HTML string is proven correct at compile time, so a mistake never reaches your users, whether a human wrote it or an AI agent did."
+      , body: "Routes, translations and markup are typed end to end: a missing case, a forgotten word or a mistyped element is a build error, so it never reaches your users, whether a human wrote the code or an AI agent did."
       , ctaLabel: "See the guarantees"
       , secondaryLabel: "View the repository"
       }
@@ -280,7 +280,7 @@ en =
       , lead: "If it compiles and CI is green, production doesn't crash. That's not a claim of zero runtime errors in the absolute (this stack still touches effects, FFI boundaries, and a JavaScript runtime), but every clause below is backed by a real, run-it-yourself check, not a promise."
       , cards:
           { one: { title: "No unsafe code paths", description: "Force-unwrapping a Maybe, casting past the type system, and any unapproved FFI module all fail the build in src/. Every handler failure is a typed value too: a missed case is a compile error, not a runtime surprise.", buttonLabel: "View the policy gate" }
-          , two: { title: "Locked-down browser surface", description: "There is no unescaped-HTML constructor: the one unescaped prop is banned in src/ and fails make gate, so a template cannot punch through the escaping boundary. Security headers and a nonce-based CSP with no unsafe-eval, no strict-dynamic and no unsafe-inline are asserted on every response, and browser interactivity comes from typed signals, with no hand-written onclick strings.", buttonLabel: "View the source" }
+          , two: { title: "Locked-down browser surface", description: "Markup is built from typed elements only: the library's one unescaped prop is banned in src/ and fails make gate, so a view cannot punch through the escaping boundary. Security headers and a nonce-based CSP with no unsafe-eval, no strict-dynamic and no unsafe-inline are asserted on every response, and browser interactivity comes from typed signals, with no hand-written onclick strings.", buttonLabel: "View the source" }
           , three: { title: "Proven on every push", description: "Form decoding never throws for any input, a filled honeypot always means a silent success, and make gate, make test, Venom, and Playwright all run in GitHub Actions on every push, not a claim checked once.", buttonLabel: "View the CI config" }
           }
       }
@@ -340,7 +340,7 @@ fr =
   , hero:
       { eyebrow: "PureScript sur Bun"
       , headline: "Un framework construit sur des garanties, pas des conventions"
-      , body: "Chaque route, chaque traduction et chaque chaîne HTML est prouvée correcte à la compilation, si bien qu'une erreur n'atteint jamais vos utilisateurs, qu'elle vienne d'un humain ou d'un agent IA."
+      , body: "Routes, traductions et balisage sont typés de bout en bout : un cas manquant, un mot oublié ou un élément mal nommé est une erreur de compilation, et n'atteint donc jamais vos utilisateurs, qu'elle vienne d'un humain ou d'un agent IA."
       , ctaLabel: "Voir les garanties"
       , secondaryLabel: "Voir le dépôt"
       }
@@ -414,7 +414,7 @@ fr =
       , lead: "Si ça compile et que la CI est verte, la production ne plante pas. Ce n'est pas une promesse de zéro erreur d'exécution dans l'absolu (cette stack touche encore des effets, des frontières FFI et un runtime JavaScript), mais chaque clause ci-dessous s'appuie sur un contrôle réel, que vous pouvez lancer vous-même, pas sur une simple promesse."
       , cards:
           { one: { title: "Aucun chemin de code non sûr", description: "Forcer le déballage d'un Maybe, un cast qui contourne le système de types, ou tout module FFI non approuvé font échouer la compilation dans src/. Chaque échec de handler est aussi une valeur typée: un cas oublié est une erreur de compilation, pas une surprise à l'exécution.", buttonLabel: "Voir le contrôle de politique" }
-          , two: { title: "Surface navigateur verrouillée", description: "Aucun constructeur HTML non échappé : l'unique propriété non échappée est interdite dans src/ et échoue à make gate, donc un template ne peut pas percer la frontière d'échappement. Les en-têtes de sécurité et une CSP à nonce sans unsafe-eval, sans strict-dynamic et sans unsafe-inline sont vérifiés sur chaque réponse, et l'interactivité du navigateur vient de signaux typés, sans aucun onclick écrit à la main.", buttonLabel: "Voir le code source" }
+          , two: { title: "Surface navigateur verrouillée", description: "Le balisage se construit uniquement à partir d'éléments typés : l'unique propriété non échappée de la bibliothèque est interdite dans src/ et échoue à make gate, donc une vue ne peut pas percer la frontière d'échappement. Les en-têtes de sécurité et une CSP à nonce sans unsafe-eval, sans strict-dynamic et sans unsafe-inline sont vérifiés sur chaque réponse, et l'interactivité du navigateur vient de signaux typés, sans aucun onclick écrit à la main.", buttonLabel: "Voir le code source" }
           , three: { title: "Prouvé à chaque push", description: "Le décodage des formulaires ne lève jamais d'exception, un honeypot rempli signifie toujours un succès silencieux, et make gate, make test, Venom et Playwright tournent tous dans GitHub Actions à chaque push, pas une promesse vérifiée une fois.", buttonLabel: "Voir la config CI" }
           }
       }
@@ -474,7 +474,7 @@ pt =
   , hero:
       { eyebrow: "PureScript no Bun"
       , headline: "Um framework construído sobre garantias, não convenções"
-      , body: "Cada rota, tradução e string HTML é comprovada correta em tempo de compilação, para que um erro nunca chegue aos seus utilizadores, seja escrito por um humano ou por um agente de IA."
+      , body: "Rotas, traduções e marcação são tipadas de ponta a ponta: um caso em falta, uma palavra esquecida ou um elemento mal escrito é um erro de compilação, por isso nunca chega aos seus utilizadores, seja escrito por um humano ou por um agente de IA."
       , ctaLabel: "Ver as garantias"
       , secondaryLabel: "Ver o repositório"
       }
@@ -548,7 +548,7 @@ pt =
       , lead: "Se compila e o CI está verde, a produção não cai. Não é uma promessa de zero erros de execução no absoluto (esta stack ainda toca em efeitos, fronteiras FFI e um runtime JavaScript), mas cada cláusula abaixo assenta numa verificação real, que pode correr você mesmo, não numa simples promessa."
       , cards:
           { one: { title: "Nenhum caminho de código inseguro", description: "Forçar o desembrulho de um Maybe, um cast que contorna o sistema de tipos, ou qualquer módulo FFI não aprovado fazem falhar a compilação em src/. Cada falha de handler também é um valor tipado: um caso esquecido é um erro de compilação, não uma surpresa em produção.", buttonLabel: "Ver o portão de política" }
-          , two: { title: "Superfície do navegador fechada", description: "Não existe construtor HTML não escapado: a única prop não escapada está proibida em src/ e falha no make gate, por isso um template não consegue furar a fronteira de escaping. Cabeçalhos de segurança e uma CSP com nonce sem unsafe-eval, sem strict-dynamic e sem unsafe-inline são verificados em cada resposta, e a interatividade do navegador vem de sinais tipados, sem nenhum onclick escrito à mão.", buttonLabel: "Ver o código-fonte" }
+          , two: { title: "Superfície do navegador fechada", description: "A marcação constrói-se apenas com elementos tipados: a única prop não escapada da biblioteca está proibida em src/ e falha no make gate, por isso uma vista não consegue furar a fronteira de escaping. Cabeçalhos de segurança e uma CSP com nonce sem unsafe-eval, sem strict-dynamic e sem unsafe-inline são verificados em cada resposta, e a interatividade do navegador vem de sinais tipados, sem nenhum onclick escrito à mão.", buttonLabel: "Ver o código-fonte" }
           , three: { title: "Provado a cada push", description: "A descodificação de formulários nunca gera exceções, um honeypot preenchido significa sempre sucesso silencioso, e make gate, make test, Venom e Playwright correm todos no GitHub Actions a cada push, não é uma promessa verificada uma vez.", buttonLabel: "Ver a config de CI" }
           }
       }
