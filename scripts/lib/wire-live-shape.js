@@ -28,7 +28,7 @@ export function slugForTag(tag, slugs) {
 }
 
 export function minCodecInsertions(route) {
-  if (/routeCodec lang = root \$ prefix \(I18n\.langTag lang\)/.test(route)) return 1;
+  if (/routeCodec lang = root \$ prefix \([\w.]*langTag lang\)/.test(route)) return 1;
   return [...route.matchAll(/routeCodec \w+ = root \$ prefix "/g)].length;
 }
 
@@ -43,12 +43,25 @@ export function wireRouteCodecs(routeContent, name, slugs) {
       return `routeCodec ${langCtor} = root $ prefix "${tag}" $ G.sum\n  {${body}  , "${name}": "${slug}" / G.noArgs\n  }`;
     },
   );
+  // The per-language form writes `routeCodec lang = root $ prefix (langTag lang)`.
+  // `langTag` may be qualified (`I18n.langTag`) or a local `where` binding on the
+  // codec itself, and both are the same shape: one clause covering every
+  // language. Matching only the qualified spelling rejected the local one and
+  // aborted the generator with "no routeCodec clause found" on repos that had a
+  // perfectly good codec.
   next = next.replace(
-    /routeCodec lang = root \$ prefix \(I18n\.langTag lang\) \$ G\.sum\s*\n\s*\{([\s\S]*?)\}/,
-    (match, body) => {
+    /routeCodec lang = root \$ prefix \([\w.]*langTag lang\) \$ G\.sum\s*\n\s*\{([\s\S]*?)\}/,
+    (match, body, _offset, whole) => {
       wired += 1;
       if (body.includes(`"${name}":`)) return match;
-      return `routeCodec lang = root $ prefix (I18n.langTag lang) $ G.sum\n  {${body}  , "${name}": "${slugs.en}" / G.noArgs\n  }`;
+      // Reuse the prefix expression the file already uses, so a local `langTag`
+      // stays local rather than becoming an `I18n.` reference the module may
+      // not import.
+      const found = whole
+        .slice(0, whole.indexOf(match) + match.length)
+        .match(/routeCodec lang = root \$ prefix \(([\w.]*langTag lang)\)/);
+      const expr = found ? found[1] : "I18n.langTag lang";
+      return `routeCodec lang = root $ prefix (${expr}) $ G.sum\n  {${body}  , "${name}": "${slugs.en}" / G.noArgs\n  }`;
     },
   );
   if (wired === 0) {

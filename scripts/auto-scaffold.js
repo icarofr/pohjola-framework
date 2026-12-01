@@ -347,8 +347,14 @@ if (wire) {
   routeContent = routeContent.replace(
     /^data Route\b[\s\S]*?(?=\n\nderive instance genericRoute)/m,
     (match) => {
-      const ctors = [...match.matchAll(/(?:=|\|)\s*([A-Z]\w*)/g)].map((m) => m[1]);
-      if (ctors.includes(name)) return match;
+      // Capture the whole constructor declaration, arguments included. Taking
+      // only the leading name rewrote `Project ProjectId` as `Project` and
+      // destroyed a parameterized arm, which then failed to compile with
+      // `Data constructor Project was given 1 arguments ... expected 0`.
+      const ctors = [...match.matchAll(/(?:=|\|)\s*([A-Z]\w*(?:\s+[A-Z]\w*)*)/g)].map((m) =>
+        m[1].trim().replace(/\s+/g, " "),
+      );
+      if (ctors.some((c) => c.split(" ")[0] === name)) return match;
       const allCtors = [...ctors, name];
       const lines = allCtors.map((c, i) => (i === 0 ? `  = ${c}` : `  | ${c}`));
       return `data Route\n${lines.join("\n")}`;
