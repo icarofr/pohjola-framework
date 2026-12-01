@@ -5,22 +5,59 @@
 @source "../src/**/*.purs";
 @source not "../src/App/Layout/Styles.purs";
 
-/* Self-hosted type (ADR-017). `App.Browser.BodyFace` installs the
-   `@font-face` for Source Serif 4 after load; these variables are what
-   actually point the type scale at it. Without them Tailwind's defaults
-   (`ui-serif`, the system stack) win, the face is loaded but never used, and
-   the page reads as unstyled system type — which is exactly what happened
-   when the fonts were dropped from `static/` and the theme went back to the
-   generic stacks. Keep the generic stack as the fallback so a failed face
-   degrades instead of rendering a blank box.
+/* Self-hosted type (ADR-017). Three faces, as `static/fonts/README.md` has
+   always documented: Outfit for UI, Fraunces for display, Source Serif 4 for
+   body. Only the serif survived the port, and without these declarations the
+   other two could not load even once their files were restored — the README
+   documented faces nothing ever asked for.
 
-   `--font-display` is the wordmark face. The shell's `wordmarkClass` has
-   asked for `font-display` since the port, but no `--font-display` was ever
-   defined, so Tailwind emitted no `.font-display` rule and the wordmark
-   silently fell back to the body sans. */
+   The fallbacks carry size-adjust/ascent metrics measured against the real
+   files, so a swap from fallback to webfont does not reflow the page. The
+   generic stack stays last so a failed face degrades to a system face instead
+   of an invisible box.
+
+   `--font-display` also fixes a silent regression: the shell's
+   `wordmarkClass` has asked for `font-display` since the port, but no token
+   existed, so Tailwind emitted no `.font-display` rule at all and the wordmark
+   fell back to the body sans. */
+@font-face {
+  font-family: "Outfit";
+  src: url("/fonts/outfit-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Outfit Fallback";
+  src: local("Arial");
+  size-adjust: 127.1%;
+  ascent-override: 78.68%;
+  descent-override: 20.46%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia");
+  size-adjust: 137.07%;
+  ascent-override: 71.35%;
+  descent-override: 18.6%;
+  line-gap-override: 0%;
+}
+
 @theme {
-  --font-serif: "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-display: "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-sans: "Outfit", "Outfit Fallback", sans-serif;
+  --font-serif: "Source Serif 4", "Iowan Old Style", Palatino, Georgia, serif;
+  --font-display: "Fraunces", "Fraunces Fallback", serif;
 }
 
 /* Daisy components the templates use. css/daisy.css is generated from
@@ -68,13 +105,102 @@
   --color-base-content: #fafafa;
 }
 
+@layer base {
+  /* The face stack is only half the job: the element has to select it. DaisyUI
+     emits its themes but leaves `html`/`body` on the Tailwind default
+     (`system-ui`), which is why a page with correctly loaded webfonts still
+     read as unstyled system type. */
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-base-100);
+    color: var(--color-base-content);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
+  }
+
+  ::selection {
+    background-color: var(--color-primary);
+    color: var(--color-primary-content);
+  }
+
+  /* Fraunces is a display face: it needs the optical-size axis pinned and a
+     tighter track at large sizes or it reads as a novelty serif. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+}
+
 @layer components {
-  /* Daisy footer-title is 60% mute; column titles need full contrast. */
+  /* Daisy's `.btn` is 2rem tall — below the 44px target this project's
+     scorecard requires, and visibly cramped beside 4.5rem navbar. */
+  .btn {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    height: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .btn-sm {
+    height: 2.5rem;
+    min-height: 2.5rem;
+  }
+
+  .btn-square {
+    padding-inline: 0;
+    width: 2.75rem;
+  }
+
+  .navbar {
+    min-height: 4.5rem;
+    padding-inline: 0;
+  }
+
+  .card {
+    background-color: var(--color-base-100);
+  }
+
+  .card-title {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
   .footer-title {
+    font-family: var(--font-sans);
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+    font-size: 0.7rem;
     opacity: 1;
+  }
+
+  .input,
+  .textarea {
+    font-family: var(--font-sans);
+  }
+
+  .breadcrumbs {
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+  }
+
+  .prose {
+    font-family: var(--font-serif);
+  }
+
+  .prose :where(h1, h2, h3) {
+    font-family: var(--font-display);
+    font-weight: 500;
   }
 }
 
