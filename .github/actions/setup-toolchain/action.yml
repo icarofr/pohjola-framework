@@ -19,7 +19,7 @@ runs:
 
     - name: Cache Spago packages and compiler output
       if: inputs.cache-spago == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           .spago
