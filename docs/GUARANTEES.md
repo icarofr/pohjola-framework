@@ -71,6 +71,19 @@ Honesty about what the checks actually catch:
   only callers were deleted; an entry without a caller is a claim the tree does
   not support.
 
+  Re-examined when the sibling repositories restored their seams (2026-12-01):
+  this repo still has no surface where a ui-sdk behavior is worth its cost, and
+  one concrete reason it would be a *regression*. Every ui-sdk disclosure family
+  omits its panel from the server's markup while closed — measured directly on
+  the `ssr` tree: `Menu` renders `MenuContent` only with `defaultOpen`, and
+  `Collapsible` renders `CollapsiblePanel` only with `defaultOpen`. The theme and
+  language switchers are `<details>` disclosures whose *links* are the feature,
+  and `e2e/nojs.spec.js` asserts `a[href="/fr"]` is in the markup. Swapping them
+  for a `Menu` would leave a no-JS visitor a trigger and no way to switch
+  language. The gallery that justified the seam in the sibling apps does not
+  exist here: `Landing` is a fixed three-up card grid, and a carousel of three
+  cards at desktop width is worse than showing three cards.
+
 ## FFI marshalling: a named exemption to clause 3
 
 Clause 3 requires decoding at the boundary. `toPsRequest` in
