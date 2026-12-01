@@ -453,16 +453,17 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                     <> [ contactNavLink props.lang labels ]
                 )
             , H.div { class: "navbar-end hidden items-center gap-1 md:flex" }
-                [ themeMenu labels themeOpen setThemeOpen
-                , langMenu props.lang props.route labels langOpen setLangOpen
+                [ langMenu props.lang props.route labels langOpen setLangOpen
                 ]
-            , H.div { class: "navbar-end items-center gap-1 md:hidden" }
-                -- The theme trigger has to exist here too. It used to live only
-                -- in the `md:flex` group above, so on a phone the only control
-                -- was the hamburger and a visitor had no way to change theme.
-                -- The desktop copy is `md:flex`-only and this one is
-                -- `md:hidden`, so exactly one is ever in the layout and the
-                -- duplicated ids never coexist.
+            -- The theme trigger and the hamburger share one always-present
+            -- group. Splitting them the way the nav links are split would mean
+            -- rendering the theme menu twice (once `md:flex`, once `md:hidden`)
+            -- and a phone would still have no theme control, which is the
+            -- regression this fixes: the menu used to live only in the
+            -- `md:flex` group above, so it vanished below `md`. The hamburger
+            -- carries `md:hidden` itself now, so exactly one control of each
+            -- kind is ever in the layout and no id appears twice.
+            , H.div { class: "navbar-end items-center gap-1" }
                 [ themeMenu labels themeOpen setThemeOpen
                 -- A `<label for>`, because that is what makes the drawer open
                 -- with CSS alone: `:checked` reveals the panel, and no script
@@ -476,7 +477,7 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                 , H.label
                     { for: siteDrawerId
                     , id: hamburgerId
-                    , class: "btn btn-square btn-ghost drawer-button"
+                    , class: "btn btn-square btn-ghost drawer-button md:hidden"
                     , tabIndex: 0
                     , role: "button"
                     , "aria-label": labels.menuLabel
