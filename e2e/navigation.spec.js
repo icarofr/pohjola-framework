@@ -82,7 +82,7 @@ test.describe("Document navigation", () => {
     });
 
     await page
-      .locator('header nav.hidden.md\\:flex a[href="/en/about"]')
+      .locator('header nav.navbar-center a[href="/en/about"]')
       .click();
 
     await expect(page).toHaveURL(/\/en\/about/);
@@ -136,7 +136,7 @@ test.describe("Document navigation", () => {
   test("back and forward restore the document", async ({ page }) => {
     await page.goto("/en");
     await page
-      .locator('header nav.hidden.md\\:flex a[href="/en/about"]')
+      .locator('header nav.navbar-center a[href="/en/about"]')
       .click();
     await expect(page).toHaveURL(/\/en\/about/);
 

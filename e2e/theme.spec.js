@@ -43,7 +43,7 @@ test.describe("DaisyUI theme (data-theme)", () => {
     );
 
     await page
-      .locator('header nav.hidden.md\\:flex a[href="/en/about"]')
+      .locator('header nav.navbar-center a[href="/en/about"]')
       .click();
     await expect(page).toHaveURL(/\/en\/about/);
     await expect(page.locator("html")).toHaveAttribute("data-theme", themeDark);

@@ -445,26 +445,38 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                 [ H.a { href: routeUrl props.lang Home, class: wordmarkClass }
                     [ text labels.brand ]
                 ]
+            -- `xl`, not `md`. With the brand, the inline links and two menus
+            -- the row does not fit between 768 and 1024px, and a centre block
+            -- that does not fit pushes into the ends rather than shrinking.
+            -- Below `xl` the drawer carries navigation.
             , H.nav
-                { class: "navbar-center hidden gap-8 md:flex"
+                { class: "navbar-center hidden gap-8 xl:flex"
                 , "aria-label": labels.navAriaLabel
                 }
                 ( map (\entry -> navTextLink props.lang props.route entry.route entry.label) (navEntries labels)
                     <> [ contactNavLink props.lang labels ]
                 )
-            , H.div { class: "navbar-end hidden items-center gap-1 md:flex" }
-                [ langMenu props.lang props.route labels langOpen setLangOpen
-                ]
-            -- The theme trigger and the hamburger share one always-present
-            -- group. Splitting them the way the nav links are split would mean
-            -- rendering the theme menu twice (once `md:flex`, once `md:hidden`)
-            -- and a phone would still have no theme control, which is the
-            -- regression this fixes: the menu used to live only in the
-            -- `md:flex` group above, so it vanished below `md`. The hamburger
-            -- carries `md:hidden` itself now, so exactly one control of each
-            -- kind is ever in the layout and no id appears twice.
+            -- ONE `navbar-end`, not two.
+            --
+            -- DaisyUI's `.navbar` is a three-child flex row: `.navbar-start`
+            -- and `.navbar-end` are each `flex: 0 1 auto` with a 50% basis, and
+            -- `.navbar-center` is `flex: 0 0 auto`. A fourth child breaks that
+            -- arithmetic: the two ends shrink to roughly 27% each, the leftover
+            -- space lands after the last one, and `.navbar-center` — which is
+            -- in flow, not absolutely centred — ends up left of true centre by
+            -- half the brand block. That is what made the header look broken.
+            --
+            -- The language menu is the only control that may leave this row
+            -- (the drawer carries it below `md`), so it gets its own
+            -- `hidden md:flex` wrapper *inside* `navbar-end`. The theme menu
+            -- and hamburger stay direct children, so a phone keeps a theme
+            -- control and the header keeps exactly two `<details>`
+            -- disclosures, which the layout contract asserts.
             , H.div { class: "navbar-end items-center gap-1" }
-                [ themeMenu labels themeOpen setThemeOpen
+                [ H.div { class: "hidden items-center gap-1 md:flex" }
+                    [ langMenu props.lang props.route labels langOpen setLangOpen
+                    ]
+                , themeMenu labels themeOpen setThemeOpen
                 -- A `<label for>`, because that is what makes the drawer open
                 -- with CSS alone: `:checked` reveals the panel, and no script
                 -- is involved. But a bare label is not focusable and has no
@@ -477,7 +489,7 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                 , H.label
                     { for: siteDrawerId
                     , id: hamburgerId
-                    , class: "btn btn-square btn-ghost drawer-button md:hidden"
+                    , class: "btn btn-square btn-ghost drawer-button xl:hidden"
                     , tabIndex: 0
                     , role: "button"
                     , "aria-label": labels.menuLabel
@@ -636,7 +648,7 @@ renderDrawerSide
   -> (KeyboardEvent.KeyboardEvent -> Effect Unit)
   -> JSX
 renderDrawerSide props labels _theme _setTheme _closeMenus expanded drawerKeyHandler =
-  H.div { class: "drawer-side z-50 md:hidden" }
+  H.div { class: "drawer-side z-50 xl:hidden" }
     -- The overlay dismisses the drawer, so it is labelled for what it does,
     -- not "Open menu": a screen reader user should not be told a control that
     -- closes is one that opens.
