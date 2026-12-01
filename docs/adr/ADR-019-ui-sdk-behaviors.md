@@ -1,6 +1,6 @@
 # ADR-019: ui-sdk behavior behind a PureScript seam
 
-**Status:** Withdrawn by ADR-023 — the seam and its only caller are deleted.
+**Status:** Withdrawn by ADR-023 — the seam and its only caller are deleted here. `vog` keeps this ADR Accepted because its Stay page is the caller; see `vog/docs/adr/ADR-023-photo-stage-stays.md`.
 **Date:** 2026-11-30 (accepted) / 2026-12-01 (withdrawn)
 
 > ADR-023 retired `App.Ui.Sdk`, `App.Browser.PlateStage` and

@@ -24,7 +24,7 @@
 | [020](ADR-020-prefetch-is-request-shaped.md) | Prefetch is request-flavoured, not router-flavoured | Superseded by 021 — kept as the measurement record |
 | [021](ADR-021-navigation-is-a-document-request.md) | Navigation is a document request; the "SPA feel" is prefetch | Accepted — an MPA with one nonced Speculation Rules block, `eagerness: "moderate"`, no router |
 | [022](ADR-022-dashboard-data-seam.md) | A rich dashboard is a document; its data seam is the form contract | Accepted — no JSON sibling, no client-owned fetch; `Serializable` ADT rule fixed for any future wire seam |
-| [023](ADR-023-delete-unreachable-stage.md) | Delete the unreachable photo stage, its invoker, and the ui-sdk seam | Accepted — a framework ships the primitives its templates render; ~10 KB of dead CSS and a compiler pass removed |
+| [023](ADR-023-delete-unreachable-stage.md) | Delete the unreachable photo stage, its invoker, and the ui-sdk seam | Accepted — a framework ships the primitives its templates render; ~10 KB of dead CSS and a compiler pass removed. **Numbering note:** `vog` carries its own ADR-023 (`vog/docs/adr/ADR-023-photo-stage-stays.md`) keeping the same three modules, because there the Stay page renders them. Same number, same question, opposite evidence — read the repo's own copy. |
 
 No ADR-016 here: that number is taken by an application-specific page-template
 decision in the tree this architecture was proven in, and the framework has no
