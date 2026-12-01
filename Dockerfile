@@ -47,8 +47,13 @@ ENV PATH="/app/pohjola-framework/node_modules/.bin:${PATH}"
 # Copy project source
 COPY . .
 
-# Build Tailwind CSS and embed into PureScript
-RUN bun x @tailwindcss/cli -i css/input.css -o dist/css/styles.css --minify
+# Build Tailwind CSS and embed into PureScript.
+#
+# One step, not three. `scripts/embed-css.js` generates `css/daisy.css`, runs
+# Tailwind and inlines the result; calling the three steps here separately
+# duplicated that logic and had to be kept in the right order by hand, which is
+# how a clean checkout ended up running Tailwind with no `daisy.css` and failing
+# with `Can't resolve './daisy.css'`.
 RUN bun scripts/embed-css.js
 
 # Bundle server to a PRIVATE dir — dist/ is the public static root and a
