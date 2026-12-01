@@ -263,3 +263,27 @@
   transition-delay: 0s;
   visibility: visible;
 }
+
+/* The theme trigger carries all three glyphs and the stylesheet reveals one,
+   so the control is a sun, a moon or a monitor rather than a word. The chosen
+   preference lives on `<html data-theme-pref>`, written by the pre-paint script
+   from storage and by the theme buttons when one is picked, which is what lets
+   CSS alone pick the glyph with nothing to hydrate.
+
+   This block was present in vog and missing here, so every icon rendered at
+   once: the trigger read as a three-glyph cluster instead of a single control. */
+[data-theme-icon] {
+  display: none;
+}
+
+[data-theme-pref="light"] [data-theme-icon="light"],
+[data-theme-pref="dark"] [data-theme-icon="dark"],
+[data-theme-pref="system"] [data-theme-icon="system"] {
+  display: block;
+}
+
+/* No attribute yet: default to the light glyph, matching the default palette,
+   so the trigger is never an empty button. */
+html:not([data-theme-pref]) [data-theme-icon="light"] {
+  display: block;
+}

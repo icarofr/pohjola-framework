@@ -168,6 +168,10 @@ siteShell = Component.component \props -> do
   -- and `onChange` reads the input into the signal, so the native label click
   -- and the signal can never disagree.
   drawerOpen /\ setDrawerOpen <- createSignal false
+  -- Set once, by the first real drawer toggle. The focus effect below reads it
+  -- so that a drawer which merely *renders* closed — every page load — cannot
+  -- claim focus. See the effect for the symptom this prevents.
+  drawerTouched /\ markDrawerTouched <- createSignal false
   currentTheme /\ setCurrentTheme <- createSignal ThemeLight
 
   let
@@ -177,6 +181,7 @@ siteShell = Component.component \props -> do
     closeMenus :: Effect Unit
     closeMenus = do
       closeDropdowns
+      set markDrawerTouched true
       set setDrawerOpen false
 
     -- Only the two dropdowns: the drawer is a native checkbox, so its own
@@ -312,13 +317,27 @@ siteShell = Component.component \props -> do
   -- `<body>`, the thing left focused.
   -- Both branches move focus and register nothing further, so each hands back a
   -- no-op teardown — the shape the effect slot expects.
-  createEffect drawerIsOpen \open ->
-    if open then do
-      deferFocus drawerPanelId
-      pure (pure unit)
-    else do
-      deferFocus hamburgerId
-      pure (pure unit)
+  --
+  -- Focus only follows a drawer move the visitor made. This guard is what stops
+  -- the page from *arriving* with the hamburger selected: the effect's first run
+  -- sees the freshly-seeded `false`, took that as "the drawer just closed", and
+  -- moved focus onto the hamburger label on every load — which the browser
+  -- reports as `:focus-visible`, so the trigger read as tab-selected the instant
+  -- the page appeared, on mobile and desktop alike.
+  --
+  -- A drawer move can only happen after the visitor has interacted, and the
+  -- `change` handler on the checkbox is the single funnel every path goes
+  -- through, so the flag is recorded there rather than inferred from state.
+  createEffect drawerIsOpen \open -> do
+    touched <- get (untrack drawerTouched)
+    if touched then
+      if open then do
+        deferFocus drawerPanelId
+        pure (pure unit)
+      else do
+        deferFocus hamburgerId
+        pure (pure unit)
+    else pure (pure unit)
 
   pure $ H.div
     { class: "drawer drawer-end min-h-dvh bg-base-100 font-sans text-base-content antialiased"
@@ -342,7 +361,9 @@ siteShell = Component.component \props -> do
         , "aria-label": labels.menuLabel
         , checked: drawerOpen
         , onChange: \event -> case Event.target event >>= HTMLInputElement.fromEventTarget of
-            Just input -> HTMLInputElement.checked input >>= set setDrawerOpen
+            Just input -> do
+              set markDrawerTouched true
+              HTMLInputElement.checked input >>= set setDrawerOpen
             Nothing -> pure unit
         }
     -- The page behind an open drawer is inert. Without this, opening the

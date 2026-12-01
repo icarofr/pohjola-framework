@@ -182,4 +182,26 @@ test.describe("Document navigation", () => {
     await page.locator("label.drawer-button[for='site-drawer']").click();
     await expect(toggle).toBeChecked();
   });
+  test("the page does not arrive with the drawer button selected", async ({
+    page,
+  }) => {
+    // The focus effect that hands focus to the panel on open used to run its
+    // "closed" branch on the very first pass, because the drawer signal is
+    // seeded `false` and that reads as "just closed". Focus landed on the
+    // hamburger label on every load, and the browser reports that as
+    // `:focus-visible` — so the trigger looked tab-selected the instant the
+    // page appeared. `body` is the only correct resting place.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto("/en");
+    await page.waitForFunction(() => document.querySelector("#site-drawer"));
+    const state = await page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        id: active?.id ?? null,
+        focusVisible: active?.matches(":focus-visible") ?? false,
+      };
+    });
+    expect(state.id).not.toBe("site-drawer-button");
+    expect(state.focusVisible).toBe(false);
+  });
 });
