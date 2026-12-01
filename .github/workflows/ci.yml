@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [master]
 
+# Least privilege: every job here reads the repo and uploads artifacts, and
+# nothing writes back to it. Without this block the token carries whatever
+# the repository default is, which is broader than any step needs.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
