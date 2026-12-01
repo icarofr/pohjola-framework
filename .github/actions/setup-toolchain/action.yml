@@ -1,9 +1,13 @@
 # Pinned CI toolchain — Bun only.
 #
+# `.bun-version` pins the exact Bun release. It used to say `latest`, which
+# meant the runtime under every test could change without a commit — a
+# green run proved something about a version nobody chose.
+#
 # PureScript (purs) is a devDependency; `bun install` provides node_modules/.bin/purs.
 # Spago output is cached keyed on spago.lock.
 name: Setup Pohjola toolchain
-description: Bun (latest stable) + Spago output cache
+description: Bun (pinned) + Spago output cache
 inputs:
   cache-spago:
     description: Restore/save .spago and output caches
@@ -12,7 +16,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Bun (latest stable, cached)
+    - name: Install Bun (pinned by .bun-version, cached)
       uses: oven-sh/setup-bun@v2
       with:
         bun-version-file: .bun-version
