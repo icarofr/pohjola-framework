@@ -43,9 +43,15 @@ romanSrc = "/fonts/source-serif-4-latin-wght-normal.woff2"
 italicSrc :: String
 italicSrc = "/fonts/source-serif-4-latin-wght-italic.woff2"
 
--- | Install on the document's `load` event, or immediately if it has already
+-- | Install on the window's `load` event, or immediately if it has already
 -- | fired. Idempotent: re-entry finds the element and returns, so a second
 -- | call cannot stack duplicate `@font-face` rules.
+-- |
+-- | The listener goes on `window`, not `document`: `load` is dispatched at the
+-- | window, and `document.addEventListener("load", ...)` is a listener for an
+-- | event that never arrives there. That silent miss is why the body serif
+-- | never installed — the document fell back to `ui-serif` and the page read
+-- | as unstyled system type.
 install :: Effect Unit
 install = do
   win <- window
@@ -55,7 +61,7 @@ install = do
     installNow
   else do
     listener <- eventListener (\_ -> installNow)
-    addEventListener (EventType "load") listener false (HTMLDocument.toEventTarget doc)
+    addEventListener (EventType "load") listener false (Window.toEventTarget win)
     pure unit
 
 installNow :: Effect Unit

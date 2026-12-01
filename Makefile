@@ -192,7 +192,7 @@ build: optimize-images css client bundle
 .PHONY: sync-static
 sync-static:
 	rm -rf $(DIST_DIR)/assets $(DIST_DIR)/images $(DIST_DIR)/fonts
-	cp -R static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
+	cp -R static/assets static/images static/fonts $(DIST_DIR)/ 2>/dev/null || true
 	cp static/favicon.svg $(DIST_DIR)/ 2>/dev/null || true
 
 # ==================================================================================== #

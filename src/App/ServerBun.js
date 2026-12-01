@@ -231,6 +231,7 @@ export function serveImpl(port) {
               "/assets/*": (req) => cachedAsset(staticRoot, req),
               "/css/*": (req) => cachedAsset(staticRoot, req),
               "/images/*": (req) => cachedAsset(staticRoot, req),
+              "/fonts/*": (req) => cachedAsset(staticRoot, req),
               "/favicon.svg": (req) => cachedAsset(staticRoot, req),
             },
           fetch: makeFetch(handler, staticRoot),

@@ -5,6 +5,18 @@
 @source "../src/**/*.purs";
 @source not "../src/App/Layout/Styles.purs";
 
+/* Self-hosted type (ADR-017). `App.Browser.BodyFace` installs the
+   `@font-face` for Source Serif 4 after load; these two variables are what
+   actually point the type scale at it. Without them Tailwind's defaults
+   (`ui-serif`, the system stack) win, the face is loaded but never used, and
+   the page reads as unstyled system type — which is exactly what happened
+   when the fonts were dropped from `static/` and the theme went back to the
+   generic stacks. Keep the generic stack as the fallback so a failed face
+   degrades instead of rendering a blank box. */
+@theme {
+  --font-serif: "Source Serif 4", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
 /* Daisy components the templates use. css/daisy.css is generated from
    scripts/lib/daisy-include.js. The default plugin also emits calendar,
    tooltip, tab, and the rest, which is why the include list exists. */
