@@ -11,8 +11,11 @@ module Test.Ui.TextToneSpec where
 import Prelude
 
 import App.Ui.TextTone (TextTone(..), footerTitleClass, toneClass)
-import Data.Array (nub)
-import Data.Foldable (length)
+import Data.Array (last, nub)
+import Data.Foldable (length, minimum)
+import Data.Int (fromString)
+import Data.Maybe (Maybe(..), fromMaybe)
+import Data.String (Pattern(..), split)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
 
@@ -27,7 +30,21 @@ spec = do
 
     it "Copy and Meta are supporting tones, both distinct from Ink" do
       toneClass Copy `shouldEqual` "text-base-content/70"
-      toneClass Meta `shouldEqual` "text-base-content/50"
+      toneClass Meta `shouldEqual` "text-base-content/67"
+
+    it "no tone drops below the measured AA floor" do
+      -- `/50` shipped here and measured 3.68:1 on #ffffff — an AA failure for
+      -- any size, and it is the tone small tracked labels use. 67% is the
+      -- lowest opacity that holds 4.5:1 across this palette and its two
+      -- siblings, so the floor is asserted rather than only commented.
+      let
+        alphaOf :: String -> Int
+        alphaOf cls = case last (split (Pattern "/") cls) of
+          Just n -> fromMaybe 100 (fromString n)
+          Nothing -> 100
+
+        lowest = fromMaybe 100 (minimum (map (alphaOf <<< toneClass) allTones))
+      (lowest >= 67) `shouldEqual` true
 
     it "every role has its own opacity (the deletion test)" do
       let
