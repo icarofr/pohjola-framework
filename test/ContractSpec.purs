@@ -9,6 +9,8 @@ module Test.ContractSpec where
 
 import Prelude
 
+import App.Layout.ClientAsset as ClientAsset
+
 import Data.Content as Content
 
 import App.Bun (exists, readTextFile)
@@ -398,7 +400,9 @@ spec = do
         for_ allLangs \lang -> do
           html <- renderStaticPage route lang
           html `StrAssert.shouldNotContain` "src=\"http"
-          html `StrAssert.shouldContain` "src=\"/assets/js/client.js\""
+          -- Content-hashed: the bundle is served `immutable` for a year, so a
+          -- fixed name would pin the first build forever.
+          html `StrAssert.shouldContain` ("src=\"" <> ClientAsset.clientAssetPath <> "\"")
 
     it "static pages contain only the pinned inline scripts (ADR-003)" do
       for_ staticRoutes \route ->
@@ -416,8 +420,8 @@ spec = do
 
     it "the hydration bundle is deferred, not async" do
       html <- renderStaticPage Home En
-      html `StrAssert.shouldContain` "<script defer src=\"/assets/js/client.js\"></script>"
-      html `StrAssert.shouldNotContain` "async src=\"/assets/js/client.js\""
+      html `StrAssert.shouldContain` ("<script defer src=\"" <> ClientAsset.clientAssetPath <> "\"></script>")
+      html `StrAssert.shouldNotContain` ("async src=\"" <> ClientAsset.clientAssetPath <> "\"")
 
     it "dev chrome links CSS and turns live-reload on" do
       html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: true } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))

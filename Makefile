@@ -169,6 +169,8 @@ css-watch: daisy-includes
 client:
 	$(SPAGO) build --pure
 	$(BUN) scripts/build-client.js
+	$(BUN) scripts/write-client-asset.js
+	$(SPAGO) build --pure
 
 ## bundle: bundle PureScript server to dist-server/ (NEVER into dist/ —
 ## dist is the public static root; a bundle there would be served by /server.js)

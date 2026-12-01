@@ -20,9 +20,10 @@ test.describe("Static Assets", () => {
     await page.goto("/en");
     const scripts = page.locator("script[src]");
     await expect(scripts).toHaveCount(1);
-    await expect(scripts).toHaveAttribute("src", "/assets/js/client.js");
+    const src = await scripts.getAttribute("src");
+    expect(src).toMatch(/^\/assets\/js\/client(-[0-9a-f]+)?\.js$/);
 
-    const response = await page.goto("/assets/js/client.js");
+    const response = await page.goto(src);
     expect(response?.status()).toBe(200);
     expect(response?.headers()["content-type"]).toContain("javascript");
   });

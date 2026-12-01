@@ -8,7 +8,8 @@
 // a checksum would only have to be regenerated on every build.
 //
 // What is left worth asserting is the property, not the bytes:
-//   - `static/assets/js` holds exactly `client.js`;
+//   - `static/assets/js` holds exactly one hashed `client-<hash>.js` (plus the
+//     manifest that names it);
 //   - no module emits a `<script>` for a third-party runtime;
 //   - the CSS does not import a retired stylesheet.
 //
@@ -19,7 +20,12 @@ import { join } from "node:path";
 import { ROOT, globSync, readText } from "./lib/repo.js";
 
 const ASSET_DIR = join(ROOT, "static/assets/js");
-const ALLOWED_SCRIPTS = new Set(["client.js"]);
+// A content-hashed name is the point: `client.js` was served through a CDN as
+// `immutable` for a year, so every edge kept the first bundle it ever saw and
+// a fixed name would pin production to it. The manifest is build output, not
+// a script, so it is allowed alongside the one bundle.
+const SCRIPT_PATTERN = /^client(-[0-9a-f]{6,})?\.js$/;
+const ALLOWED_SCRIPTS = new Set(["client-manifest.json"]);
 // The artifact names, not the words. `App.Policy.Law` legitimately names the
 // retired machinery in order to forbid it, and a bare "datastar" substring
 // would flag the gate that keeps it retired. What must not come back is a
@@ -29,14 +35,25 @@ const RETIRED = ["datastar.js", "splide.min", "splide-core", "atelier-plates.js"
 const failures = [];
 
 const present = readdirSync(ASSET_DIR).sort();
-const unexpected = present.filter((name) => !ALLOWED_SCRIPTS.has(name));
+const bundles = present.filter((name) => SCRIPT_PATTERN.test(name));
+const unexpected = present.filter(
+  (name) => !SCRIPT_PATTERN.test(name) && !ALLOWED_SCRIPTS.has(name),
+);
 if (unexpected.length > 0) {
   failures.push(
-    `static/assets/js holds ${unexpected.join(", ")}; only client.js is first-party`,
+    `static/assets/js holds ${unexpected.join(", ")}; the only script must be a hashed client bundle`,
   );
 }
-if (!present.includes("client.js")) {
-  failures.push("static/assets/js/client.js is missing; run `make client`");
+if (bundles.length === 0) {
+  failures.push("static/assets/js has no client bundle; run `make client`");
+}
+if (bundles.length > 1) {
+  failures.push(
+    `static/assets/js holds ${bundles.length} client bundles (${bundles.join(", ")}); a stale one must not ship`,
+  );
+}
+if (!present.includes("client-manifest.json")) {
+  failures.push("static/assets/js/client-manifest.json is missing; run `make client`");
 }
 
 // The document head is built by App.Layout.*; the body templates are under

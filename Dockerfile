@@ -72,7 +72,12 @@ RUN bun x spago build --pure
 # unless it is built here. The page references it with `defer`; without it the
 # document renders but never hydrates, which is why nothing on the page was
 # clickable or keyboard-operable in production while localhost worked.
+# The bundle is content-hashed and the generated `App.Layout.ClientAsset`
+# module is what `Seo` reads, so spago must run again after the bundle exists.
+# A fixed name here would be cached `immutable` at the edge for a year.
 RUN bun scripts/build-client.js
+RUN bun scripts/write-client-asset.js
+RUN bun x spago build --pure
 RUN bun x spago bundle --module App.Main --outfile dist-server/server.js \
     --bundle-type app --platform node --pure
 

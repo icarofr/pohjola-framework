@@ -12,6 +12,7 @@ module App.Layout.Seo
 import Prelude
 
 import App.Layout.Document (DocumentOptions)
+import App.Layout.ClientAsset as ClientAsset
 import App.Layout.Head as Head
 import App.Layout.Prefetch as Prefetch
 import App.Layout.Head (SeoInput)
@@ -80,7 +81,10 @@ documentOptions input =
         -- The hydration entry, in the head and deferred. It must NOT be in the
         -- body: `Web.hydrate` adopts the children of `<body>`, so a script
         -- there would be one child more than the client tree renders.
-        <> [ Head.moduleScript "/assets/js/client.js" ]
+        -- The name comes from the build manifest, not a literal. A fixed
+        -- `client.js` served as `immutable` for a year is how a CDN pins one
+        -- build forever while the HTML moves on.
+        <> [ Head.moduleScript ClientAsset.clientAssetPath ]
   , content: input.content
   , scripts: []
   }
