@@ -204,4 +204,45 @@ test.describe("Document navigation", () => {
     expect(state.id).not.toBe("site-drawer-button");
     expect(state.focusVisible).toBe(false);
   });
+  test("the drawer closes by an icon, matching the control that opened it", async ({
+    page,
+  }) => {
+    // The close control shipped as a `px-3` text button whose child was the
+    // literal string "Close menu", so the drawer header read as the wordmark
+    // plus a second piece of prose — while the trigger it mirrors was a square
+    // glyph. Two affordances for one drawer must be the same affordance: the
+    // close button carries an `aria-hidden` graphic and a `sr-only` name, and
+    // it must measure the same as the hamburger.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/en");
+    await page.waitForFunction(() => document.querySelector("#site-drawer"));
+
+    const box = async (sel) =>
+      page.evaluate((s) => {
+        const el = document.querySelector(s);
+        const r = el.getBoundingClientRect();
+        return { w: Math.round(r.width), h: Math.round(r.height) };
+      }, sel);
+
+    const hamburger = await box("#site-drawer-button");
+    await page.locator("label.drawer-button[for='site-drawer']").click();
+
+    const close = page.locator(
+      ".drawer-side label.btn[role='button'][for='site-drawer']",
+    );
+    await expect(close).toBeVisible();
+    await expect(close.locator("svg")).toBeVisible();
+    await expect(close).toHaveAttribute("aria-label", /close/i);
+    // The name is for assistive tech only: it must not be painted.
+    expect(await close.locator(".sr-only").count()).toBeGreaterThan(0);
+    expect(
+      await close.evaluate((el) => getComputedStyle(el).paddingInline),
+    ).toBe("0px");
+
+    const closeBox = await close.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: Math.round(r.width), h: Math.round(r.height) };
+    });
+    expect(closeBox).toEqual(hamburger);
+  });
 });

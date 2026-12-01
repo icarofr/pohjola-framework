@@ -712,9 +712,17 @@ renderDrawerSide props labels _theme _setTheme _closeMenus expanded drawerKeyHan
             [ H.span { class: wordmarkClass } [ text labels.brand ]
             -- Same shape as the hamburger: a `<label for>` for the no-JS CSS
             -- path, made focusable and key-activatable for keyboard users.
+            -- The hamburger's mirror, down to the class list.
+            --
+            -- This shipped as a `px-3` text button whose child was the literal
+            -- string "Close menu", so the drawer header read as the wordmark
+            -- plus a second piece of prose while the control that opened it was
+            -- a square glyph. Same `<label for>` mechanism for the no-JS CSS
+            -- path, same `btn-square` box, same `sr-only` span carrying the
+            -- name for assistive tech, same icon as an `aria-hidden` graphic.
             , H.label
                 { for: siteDrawerId
-                , class: "btn btn-ghost h-11 min-h-11 px-3"
+                , class: "btn btn-square btn-ghost"
                 , tabIndex: 0
                 , role: "button"
                 , "aria-label": labels.closeMenuLabel
@@ -722,7 +730,9 @@ renderDrawerSide props labels _theme _setTheme _closeMenus expanded drawerKeyHan
                 , "aria-expanded": expanded
                 , onKeyDown: drawerKeyHandler
                 }
-                [ text labels.closeMenuLabel ]
+                [ H.span { class: "sr-only" } [ text labels.closeMenuLabel ]
+                , Attrs.closeIcon
+                ]
             ]
         -- Focus goes to the panel when it opens, and back to the hamburger
         -- when it closes. DaisyUI's checkbox moves focus to the *checkbox*,

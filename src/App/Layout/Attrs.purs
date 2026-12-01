@@ -21,6 +21,7 @@ module App.Layout.Attrs
   , inertDiv
   , themeIcon
   , menuIcon
+  , closeIcon
   , isOpen
   , dropdown
   , closeDropdownElement
@@ -350,3 +351,27 @@ menuIcon =
     , "aria-hidden": true
     }
     [ element "path" { d: "M4 6h16M4 12h16M4 18h16" } noChildren ]
+
+-- | The close glyph, the hamburger's counterpart.
+-- |
+-- | The drawer's close control rendered the literal string "Close menu" — a
+-- | wide word where the trigger it mirrors is a 3rem square holding a glyph.
+-- | The drawer header therefore carried the wordmark and a text button of
+-- | similar visual weight, and the control read as navigation rather than as
+-- | the way out. This is the same 24-unit grid, the same 2-unit stroke and the
+-- | same `h-5 w-5` box as `menuIcon`, so opening and closing the drawer are the
+-- | same affordance drawn twice.
+closeIcon :: JSX
+closeIcon =
+  element "svg"
+    { xmlns: "http://www.w3.org/2000/svg"
+    , class: "h-5 w-5"
+    , fill: "none"
+    , viewBox: "0 0 24 24"
+    , stroke: "currentColor"
+    , "stroke-width": "2"
+    , "stroke-linecap": "round"
+    , "stroke-linejoin": "round"
+    , "aria-hidden": true
+    }
+    [ element "path" { d: "M6 6l12 12M18 6L6 18" } noChildren ]
