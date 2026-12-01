@@ -267,9 +267,38 @@ siteShell = Component.component \props -> do
         removeEventListener (EventType "click") clickListener false target
         removeEventListener (EventType "keydown") keyListener false target
 
+    -- Hand focus from the invisible toggle to the panel whenever the browser
+    -- parks it there. See `focusWhenItSticks` in `Shell.js`: a single deferred
+    -- `focus()` loses the race with DaisyUI's 100ms `visibility` transition,
+    -- during which the browser re-parks focus on the `sr-only` checkbox.
+    withDrawerFocusGuard :: Effect (Effect Unit)
+    withDrawerFocusGuard = do
+      win <- window
+      doc <- Window.document win
+      let target = HTMLDocument.toEventTarget doc
+      guardListener <- eventListener \event -> do
+        case Event.target event >>= Element.fromEventTarget of
+          Just el -> do
+            elId <- Element.id el
+            when (elId == siteDrawerId) do
+              focusWhenItSticks drawerPanelId
+          Nothing -> pure unit
+      addEventListener (EventType "focusin") guardListener false target
+      pure do
+        removeEventListener (EventType "focusin") guardListener false target
+
   -- A constant accessor, written out: `\_ ->` leaves the tracked type
   -- unconstrained, and that ambiguity leaks into the effect below it.
   createEffect (pure unit :: Accessor Unit) \_ -> withDismissal
+
+  -- Keep focus off the invisible toggle while the drawer is open.
+  --
+  -- Activating a `<label for>` runs the checkbox's own activation behavior, and
+  -- the browser focuses that checkbox. Here it is `sr-only` and
+  -- `tabIndex -1`, so focus lands on a control nobody can see, and every arrow
+  -- key afterwards goes nowhere: a keyboard user opens the drawer and is
+  -- stranded on an invisible node.
+  createEffect (pure unit :: Accessor Unit) \_ -> withDrawerFocusGuard
 
   -- The drawer needs Escape but not the outside-click listener: the overlay is
   -- itself a `<label for="site-drawer">`, so clicking outside already closes it
@@ -369,6 +398,8 @@ deferFocus id = afterRender (moveFocusTo id)
 -- | timer package in this dependency set, and one function here is cheaper than
 -- | a dependency for it.
 foreign import afterRender :: Effect Unit -> Effect Unit
+
+foreign import focusWhenItSticks :: String -> Effect Unit
 
 -- | The theme buttons. `data-theme` on `<html>` is the only channel the CSS
 -- | reads; the storage key keeps the choice across navigations and reloads,
