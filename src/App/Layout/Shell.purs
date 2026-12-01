@@ -457,6 +457,13 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                 , langMenu props.lang props.route labels langOpen setLangOpen
                 ]
             , H.div { class: "navbar-end items-center gap-1 md:hidden" }
+                -- The theme trigger has to exist here too. It used to live only
+                -- in the `md:flex` group above, so on a phone the only control
+                -- was the hamburger and a visitor had no way to change theme.
+                -- The desktop copy is `md:flex`-only and this one is
+                -- `md:hidden`, so exactly one is ever in the layout and the
+                -- duplicated ids never coexist.
+                [ themeMenu labels themeOpen setThemeOpen
                 -- A `<label for>`, because that is what makes the drawer open
                 -- with CSS alone: `:checked` reveals the panel, and no script
                 -- is involved. But a bare label is not focusable and has no
@@ -466,7 +473,7 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                 -- the Enter/Space activation the browser gives a real button.
                 -- Without JS the label still works for pointer users, so
                 -- nothing is traded away.
-                [ H.label
+                , H.label
                     { for: siteDrawerId
                     , id: hamburgerId
                     , class: "btn btn-square btn-ghost drawer-button"
@@ -477,7 +484,9 @@ renderHeader props labels themeOpen setThemeOpen langOpen setLangOpen _theme _se
                     , "aria-expanded": drawerExpanded
                     , onKeyDown: drawerKeyHandler
                     }
-                    [ H.span { class: "sr-only" } [ text labels.menuLabel ] ]
+                    [ H.span { class: "sr-only" } [ text labels.menuLabel ]
+                    , Attrs.menuIcon
+                    ]
                 ]
             ]
         ]

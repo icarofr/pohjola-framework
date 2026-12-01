@@ -20,6 +20,7 @@ module App.Layout.Attrs
   , preloadImage
   , inertDiv
   , themeIcon
+  , menuIcon
   , isOpen
   , dropdown
   , closeDropdownElement
@@ -330,3 +331,22 @@ themeIcon mode d =
     , "aria-hidden": true
     }
     [ element "path" { d } noChildren ]
+
+-- | The hamburger glyph. The mobile trigger shipped as a `btn` whose only
+-- | child was an `sr-only` span, so it rendered as an empty outlined square —
+-- | the control was reachable and activated correctly, but it looked like a
+-- | glitch. `aria-hidden` because the button's own `aria-label` names it.
+menuIcon :: JSX
+menuIcon =
+  element "svg"
+    { xmlns: "http://www.w3.org/2000/svg"
+    , class: "h-5 w-5"
+    , fill: "none"
+    , viewBox: "0 0 24 24"
+    , stroke: "currentColor"
+    , "stroke-width": "2"
+    , "stroke-linecap": "round"
+    , "stroke-linejoin": "round"
+    , "aria-hidden": true
+    }
+    [ element "path" { d: "M4 6h16M4 12h16M4 18h16" } noChildren ]

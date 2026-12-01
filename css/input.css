@@ -85,6 +85,14 @@
   --color-base-200: #fafafa;
   --color-base-300: #e4e4e7;
   --color-base-content: #09090b;
+  /* Shape tokens. DaisyUI reads these for every `.btn`, `.card`, `.input`,
+     `.badge` and `.alert`; a theme without them renders every surface with
+     `border-radius: 0` and a hairline-less border, which is exactly the
+     unstyled-Daisy look this sheet is here to prevent. */
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --border: 1px;
 }
 
 @plugin "daisyui/theme" {
@@ -103,6 +111,10 @@
   --color-base-200: #18181b;
   --color-base-300: #27272a;
   --color-base-content: #fafafa;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --border: 1px;
 }
 
 @layer base {
