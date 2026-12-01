@@ -123,7 +123,11 @@ testcases:
     headers: { datastar-request: "true" }
     assertions:
     - result.statuscode ShouldEqual 200
-    - result.body ShouldContainSubstring "<!DOCTYPE"
+    # The document emits a lowercase doctype (`Document.doctype` is
+    # `"<!doctype html>"`), so this has to match what the server writes rather
+    # than the uppercase spelling. The previous assertion demanded "<!DOCTYPE"
+    # and failed on every run once the renderer settled on lowercase.
+    - result.body ShouldContainSubstring "<!doctype html>"
     - result.body ShouldContainSubstring "_hk="
     - result.body ShouldContainSubstring 'type="speculationrules"'
     - 'result.body ShouldNotContainSubstring "datastar-patch-elements"'
