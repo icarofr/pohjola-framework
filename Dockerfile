@@ -56,11 +56,23 @@ COPY . .
 # with `Can't resolve './daisy.css'`.
 RUN bun scripts/embed-css.js
 
+# Derive the responsive still ladder. `.gitignore` keeps the variants out of
+# git (only the source stills are committed) and every `<picture>` points at
+# `-400/-540/-720` files. Without this step the container ships markup whose
+# images 404.
+RUN bun scripts/optimize-images.js
+
 # Bundle server to a PRIVATE dir — dist/ is the public static root and a
 # bundle inside it would be downloadable at /server.js.
 # --pure: use the committed spago.lock without network (avoids flaky registry)
 RUN bun x spago install --pure
 RUN bun x spago build --pure
+# The browser bundle. `static/assets/js/` is gitignored and produced by
+# `make client`, so a checkout (and therefore this image) has no `client.js`
+# unless it is built here. The page references it with `defer`; without it the
+# document renders but never hydrates, which is why nothing on the page was
+# clickable or keyboard-operable in production while localhost worked.
+RUN bun scripts/build-client.js
 RUN bun x spago bundle --module App.Main --outfile dist-server/server.js \
     --bundle-type app --platform node --pure
 
