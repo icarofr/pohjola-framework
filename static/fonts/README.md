@@ -1,11 +1,13 @@
-# Atelier Chartier — self-hosted faces
+# Pohjola — self-hosted faces
 
 SIL Open Font License. Subset woff2 from Fontsource so CSP can stay `default-src 'self'`.
 
 | Family | Role | File |
 |---|---|---|
-| Outfit | UI, nav, labels | `outfit-latin-wght-normal.woff2` |
-| Fraunces | Display headlines | `fraunces-latin-wght-normal.woff2` |
-| Source Serif 4 | Body / captions | `source-serif-4-latin-wght-{normal,italic}.woff2` |
+| Inter | Every running text size, and headlines | `inter-latin-wght-normal.woff2` |
+| JetBrains Mono | Labels, badges, code | `jetbrains-mono-latin-wght-normal.woff2` |
 
-Licences beside this file.
+This is the pair `DESIGN.md` specifies. The port had temporarily served a
+different project's faces; see `css/input.css` for the correction.
+
+Licences beside this file (`OFL-Inter.txt`, `OFL-JetBrains-Mono.txt`).

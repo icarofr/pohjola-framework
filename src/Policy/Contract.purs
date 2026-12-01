@@ -80,7 +80,6 @@ untypedElementAllowlist :: Array String
 untypedElementAllowlist =
   [ "src/App/Layout/Attrs.purs"
   , "src/App/Layout/Head.purs"
-  , "src/App/Browser/BodyFace.purs"
   ]
 
 envReadAllowlist :: Array String

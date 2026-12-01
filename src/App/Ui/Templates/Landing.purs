@@ -33,14 +33,18 @@ renderLanding slots =
 
 renderHero :: LandingHeroSlots -> JSX
 renderHero hero =
+  -- DESIGN.md's frozen hero recipe, restored: white band under the navbar,
+  -- centred 3xl column, Inter 800 at the top of the ramp with the tight lead
+  -- the doc specifies. The port had swapped the band for `bg-base-200`, which
+  -- is what put a grey slab under a white navbar.
   H.section
-    { class: "hero min-h-[28rem] bg-base-200"
+    { class: "hero min-h-0 border-b border-base-300 bg-base-100 py-20 sm:py-28"
     , "data-template": Contract.landingHero
     }
     [ H.div { class: "hero-content text-center" }
         [ H.div { class: "max-w-3xl" }
             [ Badge.badge Badge.BadgeSecondary hero.eyebrow
-            , H.h1 { class: "mt-6 text-4xl font-bold tracking-tight sm:text-5xl" }
+            , H.h1 { class: "mt-6 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl" }
                 [ text hero.headline ]
             , H.p { class: "mt-6 text-lg opacity-80" } [ text hero.body ]
             , H.div { class: "mt-10 flex flex-wrap justify-center gap-3" }
@@ -90,14 +94,18 @@ renderFeatureItem feature =
 
 renderFinalCta :: LandingCtaSlots -> JSX
 renderFinalCta cta =
+  -- The pre-port conversion section (PageSection.conversionSection) was a
+  -- `bg-base-200` page band with a centred header and a primary button. The
+  -- port replaced it with a full-bleed `bg-primary` slab, which read as a
+  -- different, louder site. Banded, not inverted.
   H.section
-    { class: "bg-primary text-primary-content"
+    { class: "bg-base-200 py-16 sm:py-24"
     , "data-template": Contract.landingCta
     }
-    [ Container.container Container.ContainerW3xl "px-4 py-16 text-center sm:px-6"
-        [ H.h2 { class: "text-3xl font-bold sm:text-4xl" } [ text cta.heading ]
-        , H.p { class: "mt-4" } [ text cta.body ]
-        , H.div { class: "mt-8" }
-            [ ActionLink.actionTarget Button.ButtonNeutral Md cta.target cta.ctaLabel ]
+    [ Container.container Container.ContainerW3xl "px-4 text-center sm:px-6"
+        [ H.h2 { class: "text-3xl font-bold tracking-tight sm:text-4xl" } [ text cta.heading ]
+        , H.p { class: "mx-auto mt-4 max-w-2xl text-lg opacity-80" } [ text cta.body ]
+        , H.div { class: "mt-8 flex justify-center" }
+            [ ActionLink.actionTarget Button.ButtonPrimary Lg cta.target cta.ctaLabel ]
         ]
     ]

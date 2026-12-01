@@ -742,8 +742,8 @@ renderFooter props labels =
         [ H.div { class: "footer sm:footer-horizontal" }
             [ H.aside {}
                 [ H.p { class: wordmarkClass } [ text labels.brand ]
-                , H.p { class: "mt-2 font-serif text-sm opacity-70" } [ text labels.copyright ]
-                , H.p { class: "mt-2 max-w-sm font-serif text-sm opacity-70" } [ text labels.disclaimer ]
+                , H.p { class: "mt-2 text-sm opacity-70" } [ text labels.copyright ]
+                , H.p { class: "mt-2 max-w-sm text-sm opacity-70" } [ text labels.disclaimer ]
                 ]
             , H.nav {}
                 ( [ H.p { class: TextTone.footerTitleClass } [ text labels.siteTitle ] ]

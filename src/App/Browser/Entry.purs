@@ -27,7 +27,6 @@ module App.Browser.Entry
 
 import Prelude
 
-import App.Browser.BodyFace as BodyFace
 import App.Form (FormStatus(..), parseFormStatus, statusText)
 import App.Page as Page
 import App.Layout.Shell (siteShell)
@@ -52,10 +51,6 @@ import Web.HTML.Window as Window
 
 main :: Effect Unit
 main = do
-  -- Document-scoped, not navigation-scoped: installs after `load` and is
-  -- idempotent. Runs whether or not a route matched, because it is a property
-  -- of the page rather than of the hydrated tree.
-  BodyFace.install
   segments <- locationSegments
   case parseRoute segments of
     Nothing -> Console.error ("client: no route for /" <> joinWith "/" segments)

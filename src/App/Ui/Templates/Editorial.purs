@@ -31,7 +31,7 @@ renderEditorial lang route slots =
                 ( PageHeader.pageHeaderSlots slots.heading slots.subtitle slots.breadcrumbs
                 )
             , H.div { class: "mt-12 max-w-3xl" }
-                [ H.h2 { class: "text-3xl font-bold" } [ text slots.mission.heading ]
+                [ H.h2 { class: "text-3xl font-bold tracking-tight sm:text-4xl" } [ text slots.mission.heading ]
                 , H.p { class: "mt-6 text-xl opacity-80" } [ text slots.mission.lead ]
                 , H.p { class: "mt-6 text-base opacity-70" } [ text slots.mission.body ]
                 ]
@@ -48,7 +48,7 @@ renderValues values =
     }
     [ Container.container Container.ContainerW6xl "px-4 sm:px-6"
         [ H.div { class: "max-w-2xl" }
-            [ H.h2 { class: "text-3xl font-bold" } [ text values.heading ]
+            [ H.h2 { class: "text-3xl font-bold tracking-tight sm:text-4xl" } [ text values.heading ]
             , H.p { class: "mt-4 opacity-70" } [ text values.intro ]
             ]
         , H.dl { class: "mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-3" }

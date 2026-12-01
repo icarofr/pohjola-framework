@@ -5,59 +5,66 @@
 @source "../src/**/*.purs";
 @source not "../src/App/Layout/Styles.purs";
 
-/* Self-hosted type (ADR-017). Three faces, as `static/fonts/README.md` has
-   always documented: Outfit for UI, Fraunces for display, Source Serif 4 for
-   body. Only the serif survived the port, and without these declarations the
-   other two could not load even once their files were restored — the README
-   documented faces nothing ever asked for.
+/* Self-hosted type (ADR-017). DESIGN.md is the authority for this project's
+   identity, and it names two faces: Inter for every piece of running text and
+   JetBrains Mono for labels and code. Both are self-hosted woff2 so the CSP can
+   stay `default-src 'self'`.
+
+   The port had silently substituted another project's faces (a display serif
+   and a humanist sans), which is why the site stopped reading as *this*
+   project's. The tokens below are the ones DESIGN.md and the pre-port sheet
+   (`css/input.css` at 13ef284af^) both specify: `--font-sans` Inter,
+   `--font-mono` JetBrains Mono.
 
    The fallbacks carry size-adjust/ascent metrics measured against the real
    files, so a swap from fallback to webfont does not reflow the page. The
    generic stack stays last so a failed face degrades to a system face instead
-   of an invisible box.
-
-   `--font-display` also fixes a silent regression: the shell's
-   `wordmarkClass` has asked for `font-display` since the port, but no token
-   existed, so Tailwind emitted no `.font-display` rule at all and the wordmark
-   fell back to the body sans. */
+   of an invisible box. */
 @font-face {
-  font-family: "Outfit";
-  src: url("/fonts/outfit-latin-wght-normal.woff2") format("woff2");
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Outfit Fallback";
+  font-family: "Inter Fallback";
   src: local("Arial");
-  size-adjust: 127.1%;
-  ascent-override: 78.68%;
-  descent-override: 20.46%;
+  size-adjust: 101.57%;
+  ascent-override: 96.88%;
+  descent-override: 24.12%;
   line-gap-override: 0%;
 }
 
 @font-face {
-  font-family: "Fraunces";
-  src: url("/fonts/fraunces-latin-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Fraunces Fallback";
-  src: local("Georgia");
-  size-adjust: 137.07%;
-  ascent-override: 71.35%;
-  descent-override: 18.6%;
+  font-family: "JetBrains Mono Fallback";
+  src: local("Courier New");
+  size-adjust: 127.78%;
+  ascent-override: 102%;
+  descent-override: 30%;
   line-gap-override: 0%;
 }
 
 @theme {
-  --font-sans: "Outfit", "Outfit Fallback", sans-serif;
-  --font-serif: "Source Serif 4", "Iowan Old Style", Palatino, Georgia, serif;
-  --font-display: "Fraunces", "Fraunces Fallback", serif;
+  --font-sans: "Inter", "Inter Fallback", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace,
+    SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Headlines are Inter too: DESIGN.md's headline ramp is Inter 800/700, not a
+     display serif. `--font-display` stays as an alias so the shell's wordmark
+     and the templates that ask for it resolve to the same face instead of
+     falling through to an undefined token. */
+  --font-display: var(--font-sans);
+  --font-serif: "Inter", "Inter Fallback", sans-serif;
 }
 
 /* Daisy components the templates use. css/daisy.css is generated from
@@ -138,15 +145,24 @@
     color: var(--color-primary-content);
   }
 
-  /* Fraunces is a display face: it needs the optical-size axis pinned and a
-     tighter track at large sizes or it reads as a novelty serif. */
+  /* DESIGN.md headline ramp: Inter 800 at the top, 700 below, tight leading.
+     The port had put a display serif on every heading at weight 500, which is
+     what made pages read as a different brand. */
   h1,
   h2,
-  h3 {
-    font-family: var(--font-display);
-    font-weight: 500;
-    letter-spacing: -0.015em;
+  h3,
+  h4 {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
     text-wrap: balance;
+  }
+
+  h1 {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
   }
 }
 
@@ -182,8 +198,8 @@
   }
 
   .card-title {
-    font-family: var(--font-display);
-    font-weight: 500;
+    font-family: var(--font-sans);
+    font-weight: 700;
     letter-spacing: -0.01em;
   }
 
@@ -207,12 +223,17 @@
   }
 
   .prose {
-    font-family: var(--font-serif);
+    font-family: var(--font-sans);
   }
 
   .prose :where(h1, h2, h3) {
-    font-family: var(--font-display);
-    font-weight: 500;
+    font-family: var(--font-sans);
+    font-weight: 700;
+  }
+
+  /* DESIGN.md's running-text size (15px/1.5) with Inter's optical spacing. */
+  .prose :where(p, li) {
+    letter-spacing: 0.003em;
   }
 }
 
