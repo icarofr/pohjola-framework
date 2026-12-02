@@ -24,6 +24,7 @@ module Test.Policy.Scan
   , findForbiddenInFiles
   , findMissingContractFiles
   , findTreeExportsWithoutReader
+  , findCarouselWithoutItems
   , findForeignImportsOutsideAllowlist
   , findAllowlistedModulesMissingForeignImport
   , findHardcodedTextInFiles
@@ -135,6 +136,32 @@ containsForeignImport str =
 -- | with no reader is not free: enora-chartier once exported `dialog` and
 -- | `collapsible` that `App.Ui.Sdk` never imported, putting two compiled trees
 -- | — including the largest primitive in the package — into every bundle.
+-- | The carousel adapter must wrap each slide in ui-sdk's own item part.
+-- |
+-- | `CarouselItem` is what emits `role="group"` and
+-- | `aria-roledescription="slide"` per slide. Handing the slide nodes straight
+-- | to `CarouselContent` paints identical pixels and announces the whole set as
+-- | one block, and nothing fails: the carousel scrolls, the suites stay green.
+-- | The framework shipped exactly that, and every fork inherited it.
+-- |
+-- | A source check rather than a render check: a bare primitive cannot be
+-- | server-rendered outside a page root (`Cannot get child id from owner
+-- | without an id`), and the framework has no page that renders a carousel at
+-- | all, so the composition invariant is the only thing that can be asserted
+-- | from the tree.
+findCarouselWithoutItems :: Aff (Array String)
+findCarouselWithoutItems = do
+  adapter <- readTextFile "src/App/Ui/Sdk.js"
+  case adapter of
+    Left _ -> pure [ "src/App/Ui/Sdk.js unreadable" ]
+    Right text ->
+      pure
+        ( if
+            containsSubstring "carousel.CarouselContent" text
+              && not (containsSubstring "carousel.CarouselItem" text) then [ "App.Ui.Sdk renders CarouselContent children without CarouselItem" ]
+          else []
+        )
+
 findTreeExportsWithoutReader :: Aff (Array String)
 findTreeExportsWithoutReader = do
   ssr <- readTextFile "ui-sdk-trees/tree.js"

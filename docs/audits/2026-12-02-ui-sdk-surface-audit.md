@@ -194,6 +194,35 @@ That is the same lesson as the map's third case — a list believed instead of
 measured. The guessed rows were fiction; the tree was where the drift actually
 was.
 
+
+### The carousel adapter, compared across the three
+
+Comparing the adapters rather than reading them found the framework carrying the
+least correct composition of the three, in the repo every fork copies.
+
+The framework shipped the worst of the three: `CarouselContent` with `children: slides.map(realize)` and no item part, so every slide was announced as one block. It had no page that renders a carousel, so nothing could have caught it by looking — and both forks inherited the shape.
+
+Three things now hold in all three adapters, each ported from whichever site had
+proved it:
+
+| Invariant | Why |
+| --- | --- |
+| Every slide is a `CarouselItem` | The item is what emits `role="group"` and `aria-roledescription="slide"`. Raw children paint the same pixels and announce the set as one block. |
+| Both `onPageChange` and `onPageChangeComplete` are wired | The live write keeps a caption in step with the tab; the settle write corrects it when a gesture resolves backwards, since an aborted swipe ends on a page the live callback never reported. |
+| `tabindex: 0` on both step buttons | ui-sdk's step attributes emit none, and Safari's limited Tab skips both arrows without one. |
+
+`Scan.findCarouselWithoutItems` enforces the first, because it is the one that
+fails silently — the others are visible to a keyboard user. Verified by
+reverting the framework's adapter to the raw-children form: the gate fails with
+`App.Ui.Sdk renders CarouselContent children without CarouselItem`, and passes
+restored.
+
+Why a source check and not a render test: a bare primitive cannot be
+server-rendered outside a page root (`Cannot get child id from owner without an
+id`), and the framework has no page that renders a carousel at all. The
+composition invariant is what can be asserted from the tree; enora's e2e suite
+covers the rendered result where a carousel actually exists.
+
 ## What this document does not claim
 
 - It does not claim a primitive for every widget. u-sdk has 66 components and

@@ -81,6 +81,14 @@ gateSpec =
       orphans <- Scan.findTreeExportsWithoutReader
       orphans `shouldEqual` []
 
+    -- The regression that shipped in the framework and was inherited by both
+    -- forks: slides handed to `CarouselContent` as raw children, which emits
+    -- no `role="group"` and no `aria-roledescription="slide"`. Unfixable by a
+    -- render test here because a bare primitive throws outside a page root.
+    it "the carousel adapter wraps every slide in ui-sdk's item part" do
+      offenders <- Scan.findCarouselWithoutItems
+      offenders `shouldEqual` []
+
     it "no hand-rolled interactive behavior (ui-sdk owns it)" do
       files <- liftGlob Policy.featureViewGlobPatterns
       let allFiles = files <> [ "src/App/Layout/Shell.purs" ]
@@ -107,6 +115,9 @@ gateSpec =
           -- auditing the ticket's guesses. Nine rows had no surface; that has
           -- to stay written down or the next reader re-opens the question.
           text `StrAssert.shouldContain` "The catalog sweep, not just the guessed rows"
+          -- The adapter comparison is where the framework's own defect was
+          -- found. Losing it would leave the next reader re-deriving it.
+          text `StrAssert.shouldContain` "The carousel adapter, compared across the three"
       seam <- readTextFile "src/App/Ui/Sdk.purs"
       case seam of
         Left err -> err `shouldEqual` ""

@@ -94,17 +94,32 @@ export const renderBehavior = ({ behavior, slides, chrome }) => {
     get page() {
       return pageOf(behavior.page);
     },
-    // The live callback. `onPageChangeComplete` is documented for work that
-    // would stutter the motion (preloading the next slides' images), not for
-    // state the UI reads; wiring only that one left the caption and counter
-    // 600-900ms behind the thumbnail's `aria-selected`.
+    // Both callbacks, and the ordering matters.
+    //
+    // `onPageChange` fires synchronously from `change()` the moment the
+    // primitive decides on a new page. `onPageChangeComplete` fires later, from
+    // `rested()`, once the scroll has stopped.
+    //
+    // Wiring only the first leaves the mirror wrong after a gesture resolves
+    // backwards: a swipe that returns to its origin ends on a page the live
+    // callback never reported, so a caption or pager keeps the number the
+    // aborted gesture produced. The complete write re-asserts the truth after
+    // the settle, which is the only moment the final page is known.
+    //
+    // Wiring only the *second* was the original desync: `aria-selected` moved
+    // in the same frame while the pager and caption stayed on the old number
+    // through the whole spring — about 900ms — then jumped a whole page.
     //
     // The trailing `()` is load-bearing: a PureScript `Effect Unit` is a thunk,
-    // so `behavior.onPageChange(value)` only *builds* the effect.
+    // so `behavior.onPageChange(value)` only *builds* the effect. Not running
+    // it silently discarded every page change.
     //
     // `value - 1` because ui-sdk counts pages from 1 and the caller's `page` is
-    // a 0-based index like every other index in these apps.
+    // a 0-based index like every other index in these apps. Reporting ui-sdk's
+    // number unchanged makes the pager read `01 / 12` -> `03 / 12` on the first
+    // press.
     onPageChange: (value) => behavior.onPageChange(value - 1)(),
+    onPageChangeComplete: (value) => behavior.onPageChange(value - 1)(),
     get children() {
       return [
         createComponent(carousel.CarouselViewport, {
@@ -120,11 +135,34 @@ export const renderBehavior = ({ behavior, slides, chrome }) => {
           },
           get children() {
             return createComponent(carousel.CarouselContent, {
-              children: slides.map(realize),
+              get children() {
+                // Each slide is a `CarouselItem`, not a raw child of the
+                // content. `CarouselItem` is what carries the item's
+                // `role="group"`, the `aria-roledescription="slide"` and the
+                // per-item label the primitive keeps in sync; handing the
+                // words straight to `CarouselContent` renders visually
+                // identical slides that a screen reader announces as one
+                // undifferentiated wall of text.
+                return slides.map((slide) =>
+                  createComponent(carousel.CarouselItem, {
+                    get children() {
+                      return realize(slide);
+                    },
+                  }),
+                );
+              },
             });
           },
         }),
+        // The step buttons are ui-sdk's, not the app's: they carry the
+        // `aria-controls` wiring to the content id, the `aria-disabled` state
+        // and the click-to-page behavior. Rendering them by hand is how the
+        // pager went missing while the slides survived — the seam composed
+        // the region without its controls.
+        // `tabindex` is added, not restated: ui-sdk's `stepAttrs` emit none, and
+        // without one Safari's limited Tab skips both arrows.
         createComponent(carousel.CarouselPrevious, {
+          tabindex: 0,
           get class() {
             return behavior.prevClass;
           },
@@ -134,6 +172,7 @@ export const renderBehavior = ({ behavior, slides, chrome }) => {
           children: chrome[0] ? realize(chrome[0]) : undefined,
         }),
         createComponent(carousel.CarouselNext, {
+          tabindex: 0,
           get class() {
             return behavior.nextClass;
           },

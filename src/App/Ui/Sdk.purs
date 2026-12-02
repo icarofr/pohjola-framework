@@ -164,10 +164,13 @@ type Behavior =
   -- | Receive the controller once it exists, so a caller can page from outside.
   , onController :: CarouselController -> Effect Unit
   , onOpenChange :: Boolean -> Effect Unit
-  -- | `onPageChange` is the live one: it fires the moment the primitive
-  -- | commits a page, for every reason (`next-press`, `swipe`, `scroll`,
-  -- | `imperative`). `onPageChangeComplete` is for work that would stutter the
-  -- | motion, so this seam wires only the live one.
+  -- | One callback, wired to both of the primitive's: the live `onPageChange`
+  -- | (fires the moment a page is committed, for every reason — `next-press`,
+  -- | `swipe`, `scroll`, `imperative`) and the settle-time
+  -- | `onPageChangeComplete`. The live write keeps a caption or pager in step
+  -- | with the tab that moved; the settle write is what corrects the mirror
+  -- | when a gesture resolves backwards, since an aborted swipe ends on a page
+  -- | the live callback never reported.
   , onPageChange :: Int -> Effect Unit
   }
 
