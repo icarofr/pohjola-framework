@@ -20,6 +20,7 @@ module Test.Policy.Scan
   , findDisallowedImportsInFiles
   , findMutatingPostMissingOriginGate
   , findConcatenatedEl
+  , findForbiddenInCode
   , findForbiddenInFiles
   , findForeignImportsOutsideAllowlist
   , findAllowlistedModulesMissingForeignImport
@@ -41,7 +42,7 @@ import Data.Char (toCharCode)
 import Data.Either (Either(..))
 import Data.Foldable (any)
 import Data.Maybe (Maybe(..), fromMaybe, isJust)
-import Data.String (trim)
+import Data.String (joinWith, trim)
 import Data.String.CodeUnits (fromCharArray, stripPrefix, stripSuffix, toCharArray) as CodeUnits
 import Data.String.Common (split) as Common
 import Data.String.Pattern (Pattern(..))
@@ -333,6 +334,33 @@ findTextToneViolations pattern allowlist root = do
       pure case content of
         Right c -> if containsSubstring pattern c then Just file else Nothing
         Left _ -> Nothing
+  pure (mapMaybe identity results)
+
+-- | Strip PureScript line comments so a needle matches *code*, not prose.
+-- |
+-- | A policy docstring that explains why a shape was removed must be free to
+-- | name that shape. Without this, the scanner punishes the one place a future
+-- | reader would learn the cost of bringing it back.
+stripLineComments :: String -> String
+stripLineComments source =
+  joinWith "\n" (map strip (Common.split (Pattern "\n") source))
+  where
+  strip line =
+    case CodeUnits.stripPrefix (Pattern "--") (trim line) of
+      Just _ -> ""
+      Nothing -> line
+
+findForbiddenInCode :: Array String -> Array String -> Aff (Array String)
+findForbiddenInCode patterns files = do
+  results <- for files \file -> do
+    content <- readTextFile file
+    pure case content of
+      Right c ->
+        if any (\p -> containsSubstring p (stripLineComments c)) patterns then
+          Just file
+        else
+          Nothing
+      Left _ -> Nothing
   pure (mapMaybe identity results)
 
 findForbiddenInFiles :: Array String -> Array String -> Aff (Array String)

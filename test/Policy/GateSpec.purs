@@ -57,6 +57,12 @@ gateSpec =
         , "src/App/Ui/TextTone.purs (no foreign import)"
         ]
 
+    it "no hand-rolled interactive behavior (ui-sdk owns it)" do
+      files <- liftGlob Policy.featureViewGlobPatterns
+      let allFiles = files <> [ "src/App/Layout/Shell.purs" ]
+      offenders <- Scan.findForbiddenInCode Policy.handRolledBehaviorPatterns allFiles
+      offenders `shouldEqual` []
+
     it "no script elements outside allowlist" do
       offenders <- Scan.findScriptsOutsideAllowlist Policy.scriptAllowlist "src"
       offenders `shouldEqual` []

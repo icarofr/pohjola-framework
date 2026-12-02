@@ -65,24 +65,28 @@ Honesty about what the checks actually catch:
   already listed). It still needs a decode-at-boundary story and an ADR. A *new*
   runtime boundary module would need a new allowlist path and ADR.
 - **FFI entries are added with a caller, removed with one** — the list is
-  `App.Layout.Shell` (the one-task scheduler), `App.Layout.Attrs` (the
-  `<details>` reader and untyped attribute shapes), and the four Bun adapters.
-  ADR-023 removed the ui-sdk seam and the plate-invoker delegation because their
-  only callers were deleted; an entry without a caller is a claim the tree does
+  `App.Ui.Sdk` (the ui-sdk seam), `App.Layout.Shell` (the one-task scheduler),
+  and the four Bun adapters. `App.Layout.Attrs` is **no longer** an FFI module:
+  ADR-024 deleted the `<details>` reader along with the disclosure it served, so
+  `Attrs` is pure and its `untypedElementAllowlist` entry stands on the
+  SVG/attribute shapes alone. An entry without a caller is a claim the tree does
   not support.
 
-  Re-examined when the sibling repositories restored their seams (2026-12-01):
-  this repo still has no surface where a ui-sdk behavior is worth its cost, and
-  one concrete reason it would be a *regression*. Every ui-sdk disclosure family
-  omits its panel from the server's markup while closed — measured directly on
-  the `ssr` tree: `Menu` renders `MenuContent` only with `defaultOpen`, and
-  `Collapsible` renders `CollapsiblePanel` only with `defaultOpen`. The theme and
-  language switchers are `<details>` disclosures whose *links* are the feature,
-  and `e2e/nojs.spec.js` asserts `a[href="/fr"]` is in the markup. Swapping them
-  for a `Menu` would leave a no-JS visitor a trigger and no way to switch
-  language. The gallery that justified the seam in the sibling apps does not
-  exist here: `Landing` is a fixed three-up card grid, and a carousel of three
-  cards at desktop width is worse than showing three cards.
+- **Interactive behavior comes from `App.Ui.Sdk`, never from hand-written DOM.**
+  This reverses ADR-023, and `make gate` enforces it: the scanner rejects
+  `drawer-toggle`, ` drawer-button`, `closeDropdownElement`, `elementOpen` and
+  `detailsOpen` anywhere in the chrome. Each of those is a shape this tree used
+  to contain, and each was wrong in a way review does not catch — a `toggle`
+  event queued a task behind the signal it mirrors, an `sr-only` node absorbing
+  focus after a label activation.
+
+  The no-JS objection that ADR-023 raised is real and is answered rather than
+  ignored: a ui-sdk `Menu` omits its panel from the server's markup while
+  closed, so the language destinations are **also** rendered as plain anchors
+  inside a `<noscript>` list, from the same `languageEntries`. `e2e/nojs.spec.js`
+  asserts they are in the served markup. That `<noscript>` is a sibling of the
+  `hidden md:flex` wrapper — as a child it inherited `hidden` and disappeared on
+  every phone without JavaScript, which is the reader it exists for.
 
 ## FFI marshalling: a named exemption to clause 3
 

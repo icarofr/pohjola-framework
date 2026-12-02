@@ -16,6 +16,7 @@ module Policy.Contract
   , forbiddenImportsInFeatureViews
   , forbiddenInAppUi
   , forbiddenInFeatureViews
+  , handRolledBehaviorPatterns
   , forbiddenThemeLiterals
   , ffiAllowlist
   , moduleNameFromPath
@@ -148,6 +149,30 @@ forbiddenInFeatureViews =
   , "class:"
   , "mx-auto max-w-"
   , "text-base-content/"
+  ]
+
+-- | Interactive behaviors that must come from `App.Ui.Sdk`, not from a
+-- | hand-written reimplementation (ADR-024).
+-- |
+-- | Every string here is a shape this tree used to contain, and each one had a
+-- | bug only because it was hand-written: the DaisyUI `drawer-toggle` checkbox
+-- | with its focus dance, and the `<details>` readers whose `toggle` event is
+-- | queued a task behind the signal they mirror.
+-- |
+-- | A gate, not a convention, because the failures are invisible in review: all
+-- | of these look reasonable and are only wrong in a race or at a viewport the
+-- | reviewer is not looking at. The reflected forms are matched too, because
+-- | `class: "drawer-toggle"` is a PureScript record field and `class="..."` is
+-- | markup — a needle that only knew one of them was a hole.
+handRolledBehaviorPatterns :: Array String
+handRolledBehaviorPatterns =
+  [ "drawer-toggle"
+  -- Leading space: the id `site-drawer-button` is the ui-sdk trigger and must
+  -- not trip a needle aimed at the DaisyUI *class*.
+  , " drawer-button"
+  , "closeDropdownElement"
+  , "elementOpen"
+  , "detailsOpen"
   ]
 
 forbiddenCallsInFeatureViews :: Array String
