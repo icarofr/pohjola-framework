@@ -16,6 +16,7 @@ import Effect.Aff (Aff)
 import Effect.Class (liftEffect)
 import Policy.Contract as Policy
 import Policy.Law as Law
+import Test.Policy.Scan (containsSubstring)
 import Test.Policy.Scan as Scan
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual, shouldSatisfy)
@@ -63,6 +64,26 @@ gateSpec =
       offenders <- Scan.findForbiddenInCode Policy.handRolledBehaviorPatterns allFiles
       offenders `shouldEqual` []
 
+    -- The adoption is "every primitive that can be one", and the exceptions are
+    -- enumerated in docs/audits/2026-12-02-ui-sdk-surface-audit.md with the
+    -- measurement that justifies each. This asserts the audit still describes
+    -- the tree: form fields are the one control family that stays native, so a
+    -- form widget appearing in the seam means the audit is now stale and must
+    -- be rewritten rather than quietly contradicted.
+    it "the ui-sdk surface audit still describes the tree" do
+      audit <- readTextFile "docs/audits/2026-12-02-ui-sdk-surface-audit.md"
+      case audit of
+        Left err -> err `shouldEqual` ""
+        Right text -> do
+          text `StrAssert.shouldContain` "Form fields stay `App.Ui.Form`"
+          text `StrAssert.shouldContain` "cannot be imported on the server"
+      seam <- readTextFile "src/App/Ui/Sdk.purs"
+      case seam of
+        Left err -> err `shouldEqual` ""
+        Right text ->
+          -- A form control in the seam would be the audit's first contradiction.
+          (containsSubstring text "Control" || containsSubstring text "Field")
+            `shouldEqual` false
     it "no script elements outside allowlist" do
       offenders <- Scan.findScriptsOutsideAllowlist Policy.scriptAllowlist "src"
       offenders `shouldEqual` []
