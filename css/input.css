@@ -5,6 +5,12 @@
 @source "../src/**/*.purs";
 @source not "../src/App/Layout/Styles.purs";
 
+/* ui-sdk components ship unstyled geometry: a dialog backdrop is `position:
+   fixed; inset: 0; z-index: 50`, a drawer viewport likewise. Imported into
+   `components` per ui-sdk's installation guide, so Tailwind's base does not
+   reset it and a utility class still wins. */
+@import "@ui-sdk/core/web.css" layer(components);
+
 /* Self-hosted type (ADR-017). DESIGN.md is the authority for this project's
    identity, and it names two faces: Inter for every piece of running text and
    JetBrains Mono for labels and code. Both are self-hosted woff2 so the CSP can
