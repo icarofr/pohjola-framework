@@ -82,6 +82,36 @@ for (const name of RETIRED) {
   }
 }
 
+// The manifest and the tracked module that *names* it are edited in different
+// places: `static/assets/js/` is build output and gitignored, while
+// `App.Layout.ClientAsset` is committed. `assetCachePolicy` is
+// `public, max-age=31536000, immutable`, so the failure is not a slow page. The
+// browser 404s the script once and will not ask again for a year; server markup
+// still renders, so the site looks healthy and every hydrated behaviour is dead
+// (no carousel paging, no drawer focus management) without throwing. That is
+// how it was reported: "the carousel does not work".
+//
+// `check-assets.js` runs after `build`, so the bundle it names is on disk by
+// the time this executes. The gate cannot make this check: it runs before
+// `make build`, when `static/assets/js/` legitimately does not exist yet.
+const clientAsset = await readText(join(ROOT, "src/App/Layout/ClientAsset.purs"));
+const declared = clientAsset.match(/"([^"]*client-[0-9a-f]+\.js)"/);
+if (declared === null) {
+  failures.push(
+    "src/App/Layout/ClientAsset.purs declares no client-<hash>.js path; run `make client`",
+  );
+} else {
+  // The declaration is a served URL, `/assets/js/client-<hash>.js`; the check
+  // is against the basename on disk.
+  const file = declared[1].split("/").pop();
+  if (!present.includes(file)) {
+    failures.push(
+      `App.Layout.ClientAsset points at ${file}, which is not in static/assets/js (${present.join(", ")}); ` +
+        "the served page would 404 its client bundle under an immutable cache",
+    );
+  }
+}
+
 if (failures.length > 0) {
   for (const failure of failures) console.error(`✗ ${failure}`);
   process.exit(1);
