@@ -85,6 +85,14 @@ gateSpec =
     -- forks: slides handed to `CarouselContent` as raw children, which emits
     -- no `role="group"` and no `aria-roledescription="slide"`. Unfixable by a
     -- render test here because a bare primitive throws outside a page root.
+    -- The immutable-cache failure that looks like a broken app: a stale
+    -- manifest names a bundle that was rebuilt away, so the browser 404s the
+    -- script once and never re-fetches it for a year. Server markup renders,
+    -- nothing hydrates, and every interactive behaviour silently stops.
+    it "the client bundle the HTML references exists on disk" do
+      dangling <- Scan.findDanglingClientAsset
+      dangling `shouldEqual` []
+
     it "the carousel adapter wraps every slide in ui-sdk's item part" do
       offenders <- Scan.findCarouselWithoutItems
       offenders `shouldEqual` []

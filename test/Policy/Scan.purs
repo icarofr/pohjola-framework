@@ -25,6 +25,7 @@ module Test.Policy.Scan
   , findMissingContractFiles
   , findTreeExportsWithoutReader
   , findCarouselWithoutItems
+  , findDanglingClientAsset
   , findForeignImportsOutsideAllowlist
   , findAllowlistedModulesMissingForeignImport
   , findHardcodedTextInFiles
@@ -40,7 +41,7 @@ module Test.Policy.Scan
 import Prelude
 
 import App.Bun (exists, glob, readTextFile)
-import Data.Array (concat, elem, filter, length, mapMaybe, uncons)
+import Data.Array (concat, elem, filter, last, length, mapMaybe, uncons)
 import Data.Char (toCharCode)
 import Data.Either (Either(..))
 import Data.Foldable (any)
@@ -149,6 +150,48 @@ containsForeignImport str =
 -- | without an id`), and the framework has no page that renders a carousel at
 -- | all, so the composition invariant is the only thing that can be asserted
 -- | from the tree.
+-- | The served client bundle must exist on disk under the name the HTML uses.
+-- |
+-- | `assetCachePolicy` is `public, max-age=31536000, immutable`, so a wrong name
+-- | is not a slow page — it is a 404 the browser will not re-fetch for a year.
+-- | The symptom is a site that renders its server markup and then never
+-- | hydrates: the drawer opens with no focus management, the carousel does not
+-- | page, and nothing throws. That is indistinguishable from "the behaviour is
+-- | broken" in a bug report, which is exactly how it was reported.
+-- |
+-- | `ContractSpec` only asserted the HTML mentions `clientAssetPath`. A test
+-- | that checks a reference exists somewhere is not a test that the reference
+-- | resolves.
+findDanglingClientAsset :: Aff (Array String)
+findDanglingClientAsset = do
+  declared <- readTextFile "src/App/Layout/ClientAsset.purs"
+  case declared of
+    Left _ -> pure [ "src/App/Layout/ClientAsset.purs unreadable" ]
+    Right text -> case nameIn text of
+      Nothing -> pure [ "ClientAsset.purs declares no client-<hash>.js path" ]
+      Just file -> do
+        present <- liftEffect (exists ("static/assets/js/" <> file))
+        pure if present then [] else [ "the served bundle " <> file <> " is not in static/assets/js" ]
+  where
+  -- The single quoted literal in the generated module.
+  nameIn text = case uncons (mapMaybe quoted (Common.split (Pattern "\n") text)) of
+    Just { head } -> Just head
+    Nothing -> Nothing
+
+  -- The generated module holds one quoted string, `/assets/js/client-<hash>.js`.
+  -- Take the basename: the check is about `static/assets/js/`, and comparing
+  -- against the served path would always miss.
+  quoted line = case uncons (Common.split (Pattern "\"") line) of
+    Just { tail } -> case uncons tail of
+      Just { head } ->
+        case last (Common.split (Pattern "/") head) of
+          Just file ->
+            if isJust (CodeUnits.stripSuffix (Pattern ".js") file) then Just file
+            else Nothing
+          Nothing -> Nothing
+      Nothing -> Nothing
+    Nothing -> Nothing
+
 findCarouselWithoutItems :: Aff (Array String)
 findCarouselWithoutItems = do
   adapter <- readTextFile "src/App/Ui/Sdk.js"
