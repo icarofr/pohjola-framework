@@ -173,13 +173,29 @@ So "a server-importing module … cannot be in the document at all" was false fo
 `dialog`. It is also false for `drawer` and `menu` — which is precisely why this
 repo compiles both into `ssr`/`dom` trees and renders them on every page.
 
-The conclusion that survives is narrower and still decisive: **a closed dialog
-emits only its trigger, with `DialogContent` absent from the document**. For the
-photo lightbox that means a trigger that opens nothing without JavaScript, so
-the lightbox stays a native `<dialog>` opened through `command` / `commandfor`.
-`docs/audits/2026-12-02-ui-sdk-surface-audit.md` records the full reasoning.
-Everything below about the *cost* of these primitives was measured correctly and
-still stands.
+The conclusion that survives was then narrowed *again*, and this time the
+narrower claim is also wrong. `keepMounted` does server-render the closed
+content, but the prop belongs to the **content slot**, not the root:
+
+```
+renderToString(closed <Dialog keepMounted>)          -> <button …>Open</button>
+renderToString(closed <DialogContent keepMounted>)   -> <div role="dialog" hidden …>BODY</div>
+```
+
+The source agrees: `present: (state, { props }) => state.mounted ||
+!!props.keepMounted` is evaluated for the `content` slot. The earlier probe
+passed `keepMounted` to `<Dialog>` and concluded the prop "does not render its
+markup on the server", which is true of that position only. Measured 2026-12-02
+against the compiled `ssr/dialog.js` tree.
+
+So the no-JavaScript objection is gone. Where a lightbox does exist (this
+scaffolder ships none — the drawer and the menu are the surfaces it renders),
+the shape is `keepMounted` on `DialogContent`, a thunk body because `rootScope`
+wraps `Root` in a `createMemo` that needs an owner, and opening through
+`createDialogController()` because a `<div role="dialog">` cannot be shown by an
+Invoker Command. `docs/audits/2026-12-02-ui-sdk-surface-audit.md` records the
+reasoning. Everything below about the *cost* of these primitives was measured
+correctly and still stands.
 
 That matters more here than it would in a client-rendered app, because the whole
 architecture is "the HTML is the app" (ADR-017): the drawer's links and the
