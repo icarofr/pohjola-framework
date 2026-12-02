@@ -1,14 +1,15 @@
 # ADR-019: ui-sdk behavior behind a PureScript seam
 
-**Status:** Withdrawn by ADR-023 — the seam and its only caller are deleted here. `vog` keeps this ADR Accepted because its Stay page is the caller; see `vog/docs/adr/ADR-023-photo-stage-stays.md`.
-**Date:** 2026-11-30 (accepted) / 2026-12-01 (withdrawn)
+**Status:** Accepted, and restored in scope by ADR-024. ADR-023 withdrew it when the photo stage — its only caller — was deleted; ADR-024 brings it back because the site's chrome (drawer, menus, theme preference) is now built on the same primitives. The measurements below are the original argument, and they are the argument again.
+**Date:** 2026-11-30 (accepted) / 2026-12-01 (withdrawn by 023) / 2026-12-02 (restored by 024)
 
 > ADR-023 retired `App.Ui.Sdk`, `App.Browser.PlateStage` and
-> `App.Browser.PlateInvoker`: this framework renders no carousel and no photo
+> `App.Browser.PlateInvoker`: this framework rendered no carousel and no photo
 > lightbox, so the seam had no caller and its CSS was emitted on every page
-> instead. The measurements below are why the seam was written and they stay
-> useful — an application that *does* render a gallery still has to weigh the
-> same numbers — but no code in this tree implements them.
+> instead. ADR-024 restored `App.Ui.Sdk` for a different and larger caller —
+> every interactive chrome control — so the seam has a caller again. What is
+> still true from ADR-023: the photo stage and its invoker are gone, and they
+> stay gone; nothing here renders a gallery.
 >
 > What survives in code, because it was never ui-sdk's: the native `<dialog>`
 > + Invoker Command path (`App.Layout.Attrs.openDialogButton`), the

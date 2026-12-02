@@ -1,7 +1,7 @@
 # ADR-023: Delete the unreachable photo stage, its invoker, and the ui-sdk seam
 
-**Status:** Accepted
-**Date:** 2026-12-01
+**Status:** Accepted, except its ui-sdk half, which ADR-024 supersedes. The stage and its invoker are still deleted; the seam returns because the chrome needs it.
+**Date:** 2026-12-01 (accepted) / 2026-12-02 (ui-sdk half superseded by 024)
 
 ## Context
 

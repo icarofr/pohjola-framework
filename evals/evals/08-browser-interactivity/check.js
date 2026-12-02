@@ -58,22 +58,34 @@ await t.cmd("exactly one client bundle is produced", async () => {
 
 // Progressive enhancement is the reason for the whole architecture: every page
 // is server-rendered, so a filter is an enhancement over markup that already
-// lists everything. A feature gets there with a `Signal` in the one tree, or a
-// platform mechanism (a checkbox, `<details>`, Invoker Commands) — and the
-// architecture docs say so, including the measurements that ruled out a
-// behavior library in the framework (ADR-019) and the decision that deleted its
-// unused seam (ADR-023).
+// lists everything. A feature gets there with a `Signal` in the one tree, a
+// platform mechanism (Invoker Commands, `<dialog>`, `<noscript>` anchors), or a
+// `@ui-sdk/solid` primitive behind `App.Ui.Sdk` — never a hand-written
+// reimplementation of one.
+//
+// The seam's history is the point of these next assertions, and it went
+// accepted → withdrawn → accepted. ADR-023 withdrew it when the photo stage (its
+// only caller) was deleted. ADR-024 restored it when the chrome adopted the same
+// primitives, which is why an assertion that pinned "no seam on the shelf" is
+// now the wrong fact to assert: it encoded a state, not a law. What is a law is
+// that whatever the seam binds has a caller, and that the deleted stage stays
+// deleted.
 await t.contains("docs/adr/ADR-017-retire-datastar.md", "one tree", "ADR-017 records the single-tree rule");
 await t.contains(
   "docs/adr/ADR-019-ui-sdk-behaviors.md",
-  "Withdrawn by ADR-023",
-  "ADR-019 records why the behavior seam is not in this tree",
+  "restored in scope by ADR-024",
+  "ADR-019 records the withdrawal AND the restoration",
 );
-await t.globAbsent(
-  "src/App/Ui/Sdk.*",
-  /[\s\S]/,
-  "no unrendered behavior seam is on the shelf (ADR-023)",
+await t.contains(
+  "docs/adr/ADR-024-ui-sdk-for-all-chrome-behaviors.md",
+  "ADR-024",
+  "ADR-024 is the decision that restored the seam",
 );
+// The seam exists, and it is not decorative: something in the chrome imports it.
+await t.cmd("the ui-sdk seam has a caller in the chrome", async () => {
+  const shell = await (await import("../../../scripts/lib/repo.js")).readText("src/App/Layout/Shell.purs");
+  return /Sdk\.(renderDrawer|renderMenu|chromePreferences)/.test(shell);
+});
 await t.globAbsent(
   "src/**/*.{purs,js}",
   /PlateStage|PlateInvoker|plateStage/,

@@ -67,6 +67,11 @@ RUN bun scripts/optimize-images.js
 # --pure: use the committed spago.lock without network (avoids flaky registry)
 RUN bun x spago install --pure
 RUN bun x spago build --pure
+# The ui-sdk seam imports generated trees that `.gitignore` excludes, so a clean
+# checkout has no `output/App.Ui.Sdk.Generated/` and every bundle fails to
+# resolve `ssr/carousel.js` and `dom/carousel.js`. Rebuild them before bundling,
+# in the order `make client` uses.
+RUN bun scripts/build-ui-sdk.js
 # The browser bundle. `static/assets/js/` is gitignored and produced by
 # `make client`, so a checkout (and therefore this image) has no `client.js`
 # unless it is built here. The page references it with `defer`; without it the
