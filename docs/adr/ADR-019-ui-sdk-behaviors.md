@@ -157,40 +157,49 @@ The failure is at import, so no prop reaches the code that would decide mounting
 `keepMounted` is a client-side answer to "does the closed dialog keep its DOM",
 not a server-rendering one.
 
-The consequence is blunt. Every page here is produced by `renderToString`
-(ADR-017), and the browser bundle imports the same tree, so a server-importing
-module is not a trade between behaviour and progressive enhancement — it cannot
-be in the document at all.
+**Correction (2026-12-02).** The table above is accurate and the reasoning drawn
+from it was not. Those measurements are against the **package specifier**,
+`@ui-sdk/solid/dialog`, which ships raw `.jsx` under the `solid` export
+condition. The app never imports that: it imports the tree
+`scripts/build-ui-sdk.js` compiles, and `ssr/dialog.js` imports and renders
+fine.
+
+```js
+renderToString(closedDialog) // <button data-slot="dialog-trigger" …>Open</button>
+renderToString(openDialog)   // <div data-slot="dialog-content" role="dialog" …>BODY</div>
+```
+
+So "a server-importing module … cannot be in the document at all" was false for
+`dialog`. It is also false for `drawer` and `menu` — which is precisely why this
+repo compiles both into `ssr`/`dom` trees and renders them on every page.
+
+The conclusion that survives is narrower and still decisive: **a closed dialog
+emits only its trigger, with `DialogContent` absent from the document**. For the
+photo lightbox that means a trigger that opens nothing without JavaScript, so
+the lightbox stays a native `<dialog>` opened through `command` / `commandfor`.
+`docs/audits/2026-12-02-ui-sdk-surface-audit.md` records the full reasoning.
+Everything below about the *cost* of these primitives was measured correctly and
+still stands.
 
 That matters more here than it would in a client-rendered app, because the whole
 architecture is "the HTML is the app" (ADR-017): the drawer's links and the
 menu's links are in the first byte, and hydration only refines them. Swapping in
 a portal would move all of it behind a mount.
 
-What the friction did produce, and why each piece still stands:
+**Superseded by ADR-026: the drawer is ui-sdk's `Drawer`.** The subsection that
+followed described a DaisyUI checkbox drawer (`<label for>` + `:checked`), its
+`inert` write, and a set of focus-timing fixes. That mechanism is gone. The
+drawer is now `@ui-sdk/solid`'s `Drawer` driven by `createDrawerController`, the
+hamburger is a real `<button>` that calls `controller.open()`, focus trapping and
+`aria-expanded` are the primitive's job, and `App.Layout.Shell` carries none of
+those workarounds. The note is kept out rather than rewritten in place because
+the interesting fact is that hand-rolling this was ever considered adequate —
+`docs/conventions/chrome-checklist.md` exists so it is not again.
 
-- The hamburger keeps DaisyUI's checkbox. The trigger is a `<label for>`,
-  `:checked` reveals the panel, and the links are plain anchors in the server
-  HTML. It opens, closes, and navigates with no script at all.
-
-All of the drawer's a11y work lives in `App.Layout.Shell`:
-
-- The `<label for>` trigger was not focusable and had no keyboard activation, so
-  the drawer could not be opened by keyboard. It is now `tabIndex 0`,
-  `role="button"`, with an Enter/Space handler that clicks the element's own
-  activation — one path, not a parallel one.
-- The page behind an open drawer stayed in the tab order, so Tab walked off the
-  panel onto links the user could not see. `.drawer-content` is now `inert`,
-  which removes it from hit-testing, the tab order, and the accessibility tree
-  together. That needed the module's one foreign import, because `inert` is not
-  in `dom-indexed`'s row.
-- Opening moved no focus, and closing restored none. The panel is now the landing
-  spot on open (`tabIndex -1`) and the hamburger the landing spot on close. The
-  move is deferred one task because it races the `inert` write: the trigger is
-  inside `.drawer-content`, so making that subtree inert blurs it.
-- DaisyUI keeps `.drawer-side` at `visibility: hidden` for 100ms after open, so a
-  `focus()` in that window is a no-op and focus fell to `<body>`. The open state
-  now drops the transition delay; closing keeps it.
+The consequence for this ADR's argument is what survives: a drawer whose links
+must be in the first byte is best served by a primitive that renders content
+into the server HTML, not by one that portals a mount into it. ui-sdk's `Drawer`
+does the former.
 
 **Proving it.** The no-JS suite clicks the hamburger, asserts the panel's links
 are in the server markup and become visible from `:checked`, and closes it again.

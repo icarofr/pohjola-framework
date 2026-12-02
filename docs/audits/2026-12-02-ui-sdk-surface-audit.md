@@ -31,33 +31,55 @@ document travels with them. `App.Ui.Form` exists here because the framework is
 the upstream source of the seam; the argument below is why every copy of it
 stays hand-rolled markup.
 
-## The exception, with its measurement
+## The exceptions, with their measurements
 
-### Why the lightbox (in the two site repos) is a native `<dialog>`
+### The lightbox is a native `<dialog>`
 
-`@ui-sdk/solid/dialog` **cannot be imported on the server**. Reproduced:
+The first version of this audit justified the lightbox by saying
+`@ui-sdk/solid/dialog` "cannot be imported on the server". **That was wrong**,
+and it is worth recording how it was wrong, because the true reason is better.
+
+The measurement behind it was real but aimed at the wrong thing:
 
 ```
 $ bun -e "await import('@ui-sdk/solid/dialog')"
 error: Client-only API called on the server side. …
   at notSup (…/@solidjs/web/dist/server.js:4851)
-  at …/@ui-sdk/solid/dist/popup.js:15
 ```
 
-Every page here is produced by `renderToString` (ADR-017), so a module that
-throws at import cannot be in the document at all. Correctly noted in
-`vog`'s `docs/adr/ADR-019-ui-sdk-behaviors.md`, including the earlier reading it
-corrects: this is an *import*-time failure, so `keepMounted` never gets a chance
-to matter. (`@ui-sdk/solid/drawer` and `/menu` throw the same way, which is why
-both are compiled into `ssr`/`dom` trees by `scripts/build-ui-sdk.js` — that
-split is not optional.)
+That is the **package specifier**, which ships raw `.jsx` under the `solid`
+export condition and is not what the app imports. The app imports the tree
+`scripts/build-ui-sdk.js` compiled, and `ssr/dialog.js` imports and renders
+fine. Reproduced against the compiled tree:
 
-What the lightbox in those repos therefore uses is better for this job anyway: a
-real `<dialog>` opened by `command="show-modal"` / `commandfor`, which the
-browser handles with **no JavaScript**, plus a `form method="dialog"` close. The
-carousel inside is still ui-sdk. Asserted in **both** repos by
-`e2e/nojs.spec.js` → "the lightbox opens from markup alone", which runs in the
-`no-js` project where `javaScriptEnabled: false`.
+```js
+// closed, the state every server document is in
+renderToString(closedDialog)  // <button data-slot="dialog-trigger" …>Open</button>
+// open
+renderToString(openDialog)    // <div data-slot="dialog-content" role="dialog" …>BODY</div>
+```
+
+So dialog *can* server-render. The real reason it is not used:
+
+**A closed dialog emits only its trigger.** `DialogContent` is not in the
+document at all (`contains BODY? false` above). That is a fine trade for a
+dialog whose content is decoration, and the wrong trade for a photo lightbox:
+the plates are the page's content, they carry `width`/`height` and reasonable
+`alt` text, and a reader with no JavaScript would get a trigger that opens
+nothing. A native `<dialog>` keeps every plate in the document and opens through
+`command="show-modal"` / `commandfor` with no script at all, which is asserted
+in `e2e/nojs.spec.js` → "the lightbox opens from markup alone" under the `no-js`
+project (`javaScriptEnabled: false`).
+
+There is a second reason, and it is the one that matters most here: the plates
+already live inside a ui-sdk `Carousel`. Putting that carousel in a
+`DialogContent` would give one page index two owners — the carousel controller
+and the dialog's mount lifecycle — which is exactly the desync class this whole
+effort exists to delete.
+
+Note what this correction does *not* change: `drawer`, `menu` and `popover` do
+reach `popup.js`, and they *are* compiled into `ssr`/`dom` trees by
+`scripts/build-ui-sdk.js` — that split is still not optional.
 
 One owner of carousel state, not two. Wrapping that in a modal primitive would
 have put the same page index behind two controllers, which is the class of bug
@@ -65,18 +87,23 @@ this whole effort exists to delete.
 
 ### Form fields stay `App.Ui.Form`
 
-`@ui-sdk/solid/input` also cannot be imported on the server. Reproduced:
+The same wrong measurement produced the same wrong claim here: the package
+specifier throws, the compiled tree does not. What is genuinely true is
+narrower and still decides the question.
+
+`Field` and `Input` compile to `ssr` and import, but an `Input` is not
+self-sufficient in a server document: rendered outside a `Field` it throws
 
 ```
-$ bun -e "await import('@ui-sdk/solid/input')"
-error: Client-only API called on the server side. …
-  at notSup (…/@solidjs/server…)
-  at …/@ui-sdk/core/dist/foundation/forms/control.js:8
+Cannot get child id from owner without an id
 ```
 
-`@ui-sdk/solid/field` *does* import cleanly server-side, so this is a property of
-the control, not of the whole form family. That distinction is what makes the
-decision below a real cost rather than a shrug.
+because its ids come from Solid's owner scope (`n()` in `use-primitive.js`),
+which the component boundary supplies. So adopting it means adopting the whole
+`Field` composition on the server, not dropping an `<input>` in. That is
+possible — `createComponent(Input, …)` inside a `Field` root is what a real
+adoption looks like — which is what makes the decision below a real cost rather
+than a shrug.
 
 **What adopting `Field` + `Input` would actually buy**, measured against what
 these forms do today:
@@ -87,8 +114,8 @@ these forms do today:
 - **Inline errors after a submit attempt, with the first invalid control
   focused.** This is the valuable one, and it only pays when the error is
   computed *client-side*.
-- **Server-supplied `invalid`.** `Field` renders this, but the rendering would
-  have to happen on the server — and `Input` cannot.
+- **Server-supplied `invalid`.** `Field` renders this, and now that the
+  server-render question is settled this one is genuinely available.
 
 **The reason it does not pay here:** these forms are server-rendered documents.
 A `POST` runs, and the answer is a whole new document carrying
@@ -101,6 +128,11 @@ client-owned submit.
 So the form keeps `App.Ui.Form`: native `required` / `type="email"`, a real
 `<form action method>`, and a server-rendered `role="status"` banner. That works
 with scripting off, which a `Field`-driven inline error would not.
+
+This repo has no contact route, so the form template is a seam exercised by the
+site repos rather than by anything here. `App.Ui.Form` exists because the
+framework is the upstream source of that seam, and a downstream repo copying it
+is the point.
 
 ## How this stays true
 

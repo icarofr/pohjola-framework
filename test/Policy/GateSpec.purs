@@ -91,7 +91,10 @@ gateSpec =
         Left err -> err `shouldEqual` ""
         Right text -> do
           text `StrAssert.shouldContain` "no form route"
-          text `StrAssert.shouldContain` "cannot be imported on the server"
+          -- The audit must keep the corrected measurement: this claim was once
+          -- the opposite, and it was wrong. Asserting the correction keeps a
+          -- future edit from silently restoring the false version.
+          text `StrAssert.shouldContain` "That was wrong"
       seam <- readTextFile "src/App/Ui/Sdk.purs"
       case seam of
         Left err -> err `shouldEqual` ""
