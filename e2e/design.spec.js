@@ -39,11 +39,16 @@ test.describe("Design regression", () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/en");
 
-    const drawerToggle = page.locator("#site-drawer");
-    await page.locator("label.drawer-button").click();
-    await expect(drawerToggle).toBeChecked();
-    await expect(page.locator(".drawer-side nav.menu").first()).toBeVisible();
-    await expect(page.getByLabel("Close menu")).toBeVisible();
-    await expect(page.getByLabel("Close sidebar")).toBeVisible();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const sheet = page.locator("[data-slot='drawer-content']");
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator("nav").first()).toBeVisible();
+    // The trigger and the close control must be distinguishable controls, not
+    // two labels for one checkbox. That is what `DrawerTrigger` and
+    // `DrawerClose` are: two buttons with their own names.
+    await expect(
+      page.getByRole("button", { name: "Open menu" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(sheet.getByRole("button", { name: /close/i })).toBeVisible();
   });
 });

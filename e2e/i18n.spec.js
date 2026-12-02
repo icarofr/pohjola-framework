@@ -73,15 +73,14 @@ test.describe("Internationalization", () => {
     await page.goto("/en");
     await page.setViewportSize({ width: 375, height: 667 });
 
-    const drawerToggle = page.locator("#site-drawer");
-    const menuButton = page.locator("label.drawer-button");
-    await expect(drawerToggle).not.toBeChecked();
+    const sheet = page.locator("[data-slot='drawer-content']");
+    await expect(sheet).toBeHidden();
 
-    await menuButton.click();
-    await expect(drawerToggle).toBeChecked();
-    await expect(page.locator(".drawer-side nav.menu").first()).toBeVisible();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator("nav").first()).toBeVisible();
 
-    await page.getByLabel("Close menu").click();
-    await expect(drawerToggle).not.toBeChecked();
+    await sheet.getByRole("button", { name: /close/i }).click();
+    await expect(sheet).toBeHidden();
   });
 });

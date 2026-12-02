@@ -62,7 +62,7 @@ main = do
         Right container -> do
           result <- Web.hydrate
             ( Component.element siteShell
-                { lang, route, status: banner, content: Page.renderRoute route lang }
+                { lang, route, status: banner, content: Page.renderRoute route lang, nonce: Nothing }
             )
             container
           case result of

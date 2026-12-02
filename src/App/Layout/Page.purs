@@ -95,6 +95,7 @@ renderDocumentExtraHeadWith chrome status extraHead baseUrl nonce lang route con
             , route
             , status: map (bannerFor lang) status
             , content
+            , nonce: Just nonce
             }
         , scripts: []
         }

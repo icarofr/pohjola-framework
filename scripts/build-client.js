@@ -27,6 +27,13 @@ const result = await build({
   bundle: true,
   format: "iife",
   write: false,
+  // `browser` is what makes esbuild honour `package.json`'s `browser` field,
+  // which is how `ui-sdk-trees/tree.js` becomes the dom compile here (ADR-026).
+  // `conditions` alone selects package *exports* conditions; it does not remap a
+  // file. Without this flag the browser bundle silently got the ssr tree, and
+  // the drawer then rendered nothing on open.
+  platform: "browser",
+  mainFields: ["browser", "module", "main"],
   conditions: ["browser"],
   target: ["es2020"],
   minify: true,

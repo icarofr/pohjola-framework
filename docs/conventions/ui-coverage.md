@@ -20,6 +20,7 @@ Maps `App.Ui` primitives to DaisyUI vendor docs. Feature views must not import t
 | `App.Ui.Form` | [fieldset](vendor/daisyui/skills/daisyui/components/fieldset.md) | `src/App/Ui/Form.purs` |
 | `App.Ui.Picture` | — | `src/App/Ui/Picture.purs` |
 | `App.Ui.Prose` | — | `src/App/Ui/Prose.purs` |
+| `App.Ui.Sdk` | — | `src/App/Ui/Sdk.purs` |
 | `App.Ui.Stat` | [stat](vendor/daisyui/skills/daisyui/components/stat.md) | `src/App/Ui/Stat.purs` |
 | `App.Ui.TextTone` | — | `src/App/Ui/TextTone.purs` |
 

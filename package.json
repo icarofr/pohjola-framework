@@ -18,11 +18,17 @@
     "purs-tidy": "0.11.1",
     "sharp": "^0.35.6",
     "spago": "1.0.4",
-    "tailwindcss": "4.3.3"
+    "tailwindcss": "4.3.3",
+    "@solidjs/compiler": "2.0.0"
   },
   "dependencies": {
     "@solidjs/web": "2.0.4",
-    "solid-js": "2.0.4"
+    "solid-js": "2.0.4",
+    "@ui-sdk/core": "0.1.0-beta.20",
+    "@ui-sdk/solid": "0.1.0-beta.20"
+  },
+  "browser": {
+    "./ui-sdk-trees/tree.js": "./ui-sdk-trees/tree.dom.js"
   },
   "allowScripts": {
     "esbuild@0.25.12": true,

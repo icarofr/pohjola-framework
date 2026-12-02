@@ -168,6 +168,10 @@ css-watch: daisy-includes
 .PHONY: client
 client:
 	$(SPAGO) build --pure
+	@# The ui-sdk trees are generated, not compiled: `spago build` leaves
+	@# `output/App.Ui.Sdk.Generated/` missing on a cleaned tree, and both bundles
+	@# import it. Same ordering reason as the `vog` fork (ADR-026).
+	$(BUN) scripts/build-ui-sdk.js
 	$(BUN) scripts/build-client.js
 	$(BUN) scripts/write-client-asset.js
 	$(SPAGO) build --pure
@@ -231,6 +235,9 @@ migrate-create:
 .PHONY: test
 test:
 	$(SPAGO) build --pure
+	@# Same reason as `make client`: the ui-sdk trees are generated, so a cleaned
+	@# tree has no `output/App.Ui.Sdk.Generated/` and the suite fails to import.
+	$(BUN) scripts/build-ui-sdk.js
 	$(BUN) -e "import { main } from './output/Test.Main/index.js'; main()"
 	$(BUN) test scripts/pick-port.test.js
 

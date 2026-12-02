@@ -26,26 +26,28 @@ test.describe("Document navigation", () => {
     await expect(
       page.locator('header[data-template="site-header"]'),
     ).toBeVisible();
-    await expect(
-      page.locator("#content .drawer-content > main.flex-1"),
-    ).toBeVisible();
+    await expect(page.locator("#content main.flex-1")).toBeVisible();
 
+    // There is no DaisyUI `drawer` wrapper any more: the drawer is a ui-sdk
+    // sheet that only exists while it is open (ADR-026), so the document's
+    // structure is the page itself, with the header and footer as siblings.
+    // Asserting the *absence* of the wrapper is the point — a `.drawer`
+    // container would mean the retired checkbox mechanism was back.
     expect(
-      await page.locator("#content").evaluate((root) => {
-        const drawerContent = root.querySelector(".drawer-content");
-        return {
-          hasDrawer: root.classList.contains("drawer"),
-          headerInDrawer: Boolean(
-            drawerContent?.querySelector('header[data-template="site-header"]'),
-          ),
-          mainInDrawer: Boolean(drawerContent?.querySelector("main.flex-1")),
-          footerCount: root.querySelectorAll("footer").length,
-        };
-      }),
+      await page.locator("#content").evaluate((root) => ({
+        hasDrawerWrapper: root.classList.contains("drawer"),
+        drawerWrappers: root.querySelectorAll(".drawer-content").length,
+        headerCount: root.querySelectorAll(
+          'header[data-template="site-header"]',
+        ).length,
+        mainCount: root.querySelectorAll("main.flex-1").length,
+        footerCount: root.querySelectorAll("footer").length,
+      })),
     ).toEqual({
-      hasDrawer: true,
-      headerInDrawer: true,
-      mainInDrawer: true,
+      hasDrawerWrapper: false,
+      drawerWrappers: 0,
+      headerCount: 1,
+      mainCount: 1,
       footerCount: 1,
     });
   });
@@ -172,15 +174,27 @@ test.describe("Document navigation", () => {
     ).toBeVisible();
   });
 
-  test("the drawer opens with CSS alone", async ({ page }) => {
-    // The navbar's drawer button is `md:hidden`: at desktop width the drawer
-    // has no trigger at all, so the viewport is part of the precondition.
+  test("the drawer opens from the header trigger", async ({ page }) => {
+    // The header's drawer button is `xl:hidden`: at desktop width the drawer has
+    // no trigger at all, so the viewport is part of the precondition.
+    //
+    // This used to assert "opens with CSS alone" by checking a hidden checkbox
+    // became `:checked`. That was a fact about the mechanism, not the product:
+    // the drawer is a ui-sdk `Drawer` now, so what is worth pinning is that the
+    // trigger opens it and focus moves inside. The remaining no-JS contract is
+    // asserted in `nojs.spec.js` (pages render, links are anchors).
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/en");
-    const toggle = page.locator("#site-drawer");
-    await expect(toggle).not.toBeChecked();
-    await page.locator("label.drawer-button[for='site-drawer']").click();
-    await expect(toggle).toBeChecked();
+    const sheet = page.locator("[data-slot='drawer-content']");
+    await expect(sheet).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(sheet).toBeVisible();
+    // Focus is trapped inside the sheet, not left on the trigger behind it.
+    const inside = await page.evaluate(() => {
+      const sheet = document.querySelector("[data-slot='drawer-content']");
+      return !!sheet && sheet.contains(document.activeElement);
+    });
+    expect(inside).toBe(true);
   });
   test("the page does not arrive with the drawer button selected", async ({
     page,
@@ -193,7 +207,9 @@ test.describe("Document navigation", () => {
     // page appeared. `body` is the only correct resting place.
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("/en");
-    await page.waitForFunction(() => document.querySelector("#site-drawer"));
+    await page.waitForFunction(() =>
+      document.querySelector("#site-drawer-button"),
+    );
     const state = await page.evaluate(() => {
       const active = document.activeElement;
       return {
@@ -207,15 +223,17 @@ test.describe("Document navigation", () => {
   test("the drawer closes by an icon, matching the control that opened it", async ({
     page,
   }) => {
-    // The close control shipped as a `px-3` text button whose child was the
-    // literal string "Close menu", so the drawer header read as the wordmark
-    // plus a second piece of prose — while the trigger it mirrors was a square
-    // glyph. Two affordances for one drawer must be the same affordance: the
-    // close button carries an `aria-hidden` graphic and a `sr-only` name, and
-    // it must measure the same as the hamburger.
+    // The close control once shipped as a `px-3` text button whose child was
+    // the literal string "Close menu", so the drawer header read as the
+    // wordmark plus a second piece of prose — while the trigger it mirrors was
+    // a square glyph. Two affordances for one drawer must be the same
+    // affordance: `DrawerClose` draws an `aria-hidden` graphic, carries its
+    // name as `aria-label`, and must measure the same as the hamburger.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/en");
-    await page.waitForFunction(() => document.querySelector("#site-drawer"));
+    await page.waitForFunction(() =>
+      document.querySelector("#site-drawer-button"),
+    );
 
     const box = async (sel) =>
       page.evaluate((s) => {
@@ -225,16 +243,19 @@ test.describe("Document navigation", () => {
       }, sel);
 
     const hamburger = await box("#site-drawer-button");
-    await page.locator("label.drawer-button[for='site-drawer']").click();
+    await page.getByRole("button", { name: "Open menu" }).click();
 
     const close = page.locator(
-      ".drawer-side label.btn[role='button'][for='site-drawer']",
+      "[data-slot='drawer-content'] [data-slot='drawer-close']",
     );
     await expect(close).toBeVisible();
     await expect(close.locator("svg")).toBeVisible();
+    // The name is for assistive tech only: the button holds a graphic and an
+    // `aria-label`, never the painted words.
     await expect(close).toHaveAttribute("aria-label", /close/i);
-    // The name is for assistive tech only: it must not be painted.
-    expect(await close.locator(".sr-only").count()).toBeGreaterThan(0);
+    expect((await close.textContent())?.trim()).toBe("");
+    // DaisyUI's `btn-square` is what makes the two ends one affordance, so the
+    // padding must be the square's own value, not a text button's inline pad.
     expect(
       await close.evaluate((el) => getComputedStyle(el).paddingInline),
     ).toBe("0px");

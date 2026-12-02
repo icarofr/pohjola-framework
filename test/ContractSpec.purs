@@ -53,6 +53,7 @@ import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Route (Route(..), allLangs, allRoutes, routeFacts, staticRoutes)
 import Data.String as Str
 import Data.String.CodeUnits as StringCU
+import Data.String.Common as StringCommon
 import Data.String.Pattern (Pattern(..))
 import Data.Tuple (Tuple(..), snd)
 import Effect.Aff (Aff)
@@ -200,17 +201,29 @@ spec = do
       html `StrAssert.shouldContain` "<!doctype html"
       html `StrAssert.shouldContain` "<script"
 
-    it "the bootstrap lives in the head, so body has exactly one child" do
+    it "the bootstrap lives in the head, and the body's only script is the preference script" do
       -- `Web.hydrate` adopts the children of `<body>`. A `<script>` there would
       -- be a child the client tree never renders, and every adopted node would
       -- drift by one — the failure ADR-017 documents.
+      --
+      -- There is exactly one sanctioned exception (ADR-026): ui-sdk's
+      -- `Preferences` renders its pre-paint script as its first child, inside
+      -- its own `display: contents` element. It is not an extra body child —
+      -- it lives inside the client's own tree, which is why hydration measures
+      -- clean — and it is what replaces the hand-written `themeInitScript`. The
+      -- assertion is therefore "the only `<script>` in the body is the
+      -- preference script", not "there are none".
       html <- renderStaticPage Home En
       let
         at needle = fromMaybe (-1) (StringCU.indexOf (Pattern needle) html)
       (at "_$HY" < at "</head>") `shouldEqual` true
       (at "</head>" < at "<body") `shouldEqual` true
-      let bodyAt = fromMaybe 0 (StringCU.indexOf (Pattern "<body") html)
-      StrAssert.shouldNotContain (StringCU.drop bodyAt html) "<script"
+      let body = StringCU.drop (fromMaybe 0 (StringCU.indexOf (Pattern "<body") html)) html
+      -- Count occurrences: one split per match. The only sanctioned script is
+      -- the preference script `Preferences` owns, and it must be present.
+      let scriptCount = length (StringCommon.split (Pattern "<script") body) - 1
+      scriptCount `shouldEqual` 1
+      StrAssert.shouldContain body "data-slot=\"preferences\""
 
   describe "the shell is a Reactive root, not an attribute protocol" do
     -- ADR-017: the chrome Datastar owned with `data-signals` / `data-show` is
@@ -244,7 +257,7 @@ spec = do
     -- ADR-023 removed the ui-sdk seam's entry together with its only caller.
     it "Policy.Contract lists every FFI module, exactly" do
       Policy.ffiAllowlist `shouldEqual`
-        [ "src/App/Layout/Shell.purs"
+        [ "src/App/Ui/Sdk.purs"
         , "src/App/Layout/Attrs.purs"
         , "src/App/ServerBun.purs"
         , "src/App/FetchBun.purs"
@@ -381,8 +394,13 @@ spec = do
 
   describe "nav link chrome classes" do
     it "desktop dropdown items use the same ghost-button recipe" do
+      -- The items are ui-sdk `MenuRadioItem`s now, and the primitive owns their
+      -- semantics and state attributes (`data-highlighted`, `data-checked`).
+      -- The *look* is still the app's, and it is passed through the seam as
+      -- `itemClass`, so this pin stays meaningful: it asserts the DaisyUI recipe
+      -- the shell hands to every menu.
       dropdownItemClass `shouldEqual` "btn btn-ghost btn-sm w-full justify-start"
-      dropdownPanelClass `shouldEqual` "dropdown-content z-50 mt-3 w-48 border border-base-300 bg-base-100 p-1"
+      dropdownPanelClass `shouldEqual` "z-50 mt-3 w-48 border border-base-300 bg-base-100 p-1"
     it "the nav is a plain anchor per route, with no prefetch attribute" do
       html <- renderStaticPage Home En
       html `StrAssert.shouldNotContain` "data-on:mouseenter"

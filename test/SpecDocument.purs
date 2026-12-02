@@ -113,6 +113,7 @@ buildWithStatus baseUrl nonce lang route chrome extraHead status content =
             , route
             , status: map bannerFor status
             , content
+            , nonce: Nothing
             }
         , scripts: []
         }

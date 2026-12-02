@@ -50,12 +50,25 @@ test.describe("No-JS degradation", () => {
     );
   });
 
-  test("language toggle links are present in markup", async ({ page }) => {
-    await page.goto("/en");
-    const frLink = await page.getAttribute('a[href="/fr"]', "href");
-    expect(frLink).toBe("/fr");
-    // navigate manually to French home
-    await page.goto(frLink);
+  test("language toggle links are present in markup", async ({
+    page,
+    request,
+  }) => {
+    // The language menu is a ui-sdk `Menu`, so with JavaScript off it cannot
+    // open — but the three destinations are still in the document as real
+    // anchors, inside a `<noscript>` list (ADR-026). This is the contract: a
+    // reader with no script can still change language.
+    //
+    // The assertion reads the markup rather than the live DOM because with
+    // scripting *on* the browser parses `<noscript>` as text, and the no-js
+    // project cannot use `request` fixtures to navigate. The markup is the
+    // artefact the claim is about either way.
+    const markup = await (await request.get("/en")).text();
+    const noscript = markup.slice(markup.indexOf("<noscript"));
+    expect(noscript).toContain('href="/fr"');
+    expect(noscript).toContain('href="/pt"');
+
+    await page.goto("/fr");
     await expect(page).toHaveURL(/\/fr$/);
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page.locator("main")).toContainText(

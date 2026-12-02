@@ -45,10 +45,10 @@ policyScanExclusions =
 -- | Foreign import is allowed only in these modules (ADR-003).
 ffiAllowlist :: Array String
 ffiAllowlist =
-  [ -- Run an effect one task later. A scheduler, not behavior: the shell needs
-    -- it because a focus move races the `inert` write it happens with, and no
-    -- `web-*` package in this dependency set exposes a task queue.
-    "src/App/Layout/Shell.purs"
+  [ -- The ui-sdk seam (ADR-026). Foreign data types for the opaque controllers
+    -- and one import per primitive family; behavior lives in the primitive, and
+    -- this module only marshals props in and callbacks out.
+    "src/App/Ui/Sdk.purs"
   -- Read `open` off the `<details>` a `toggle` listener is on: `dom-indexed`
   -- binds `open` but has no `ontoggle`, and the wrapped event has no
   -- `target`. Also the sole home for SVG and attribute shapes the typed layer
@@ -235,6 +235,7 @@ uiPrimitiveModules =
   , "src/App/Ui/Form.purs"
   , "src/App/Ui/Picture.purs"
   , "src/App/Ui/Prose.purs"
+  , "src/App/Ui/Sdk.purs"
   , "src/App/Ui/Stat.purs"
   , "src/App/Ui/TextTone.purs"
   ]
