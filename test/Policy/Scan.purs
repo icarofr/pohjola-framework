@@ -22,6 +22,7 @@ module Test.Policy.Scan
   , findConcatenatedEl
   , findForbiddenInCode
   , findForbiddenInFiles
+  , findMissingContractFiles
   , findForeignImportsOutsideAllowlist
   , findAllowlistedModulesMissingForeignImport
   , findHardcodedTextInFiles
@@ -122,6 +123,18 @@ containsForeignImport str =
 -- | long after the module and its only caller are gone (ADR-023), and every
 -- | later reader counts a seam that does not exist. A listed module must exist
 -- | *and* still declare a foreign import.
+-- | Report every path in a contract list that does not exist on disk.
+-- |
+-- | `uiPrimitiveModules` is what makes the feature-view import ban mean
+-- | something, so an entry naming a file that was never written is a rule about
+-- | nothing. This is the check that walks the list instead of the tree.
+findMissingContractFiles :: Array String -> Aff (Array String)
+findMissingContractFiles paths = do
+  results <- for paths \path -> do
+    present <- liftEffect (exists path)
+    pure if present then Nothing else Just path
+  pure (mapMaybe identity results)
+
 findAllowlistedModulesMissingForeignImport :: Array String -> Aff (Array String)
 findAllowlistedModulesMissingForeignImport allowlist = do
   results <- for allowlist \file -> do

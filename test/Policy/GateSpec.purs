@@ -58,6 +58,21 @@ gateSpec =
         , "src/App/Ui/TextTone.purs (no foreign import)"
         ]
 
+    -- uiPrimitiveModules is what makes the feature-view import ban mean
+    -- something, so an entry naming a file that was never written is a rule
+    -- about nothing. Every other check walks real files, so a list that names
+    -- files from another repo would pass forever.
+    it "every uiPrimitiveModules entry resolves to a real file" do
+      absent <- Scan.findMissingContractFiles Policy.uiPrimitiveModules
+      absent `shouldEqual` []
+
+    it "the dead-entry probe reports a file that was never written" do
+      absent <- Scan.findMissingContractFiles
+        [ "src/App/Ui/NoSuchPrimitive.purs"
+        , "src/App/Ui/TextTone.purs"
+        ]
+      absent `shouldEqual` [ "src/App/Ui/NoSuchPrimitive.purs" ]
+
     it "no hand-rolled interactive behavior (ui-sdk owns it)" do
       files <- liftGlob Policy.featureViewGlobPatterns
       let allFiles = files <> [ "src/App/Layout/Shell.purs" ]
@@ -75,7 +90,7 @@ gateSpec =
       case audit of
         Left err -> err `shouldEqual` ""
         Right text -> do
-          text `StrAssert.shouldContain` "Form fields stay `App.Ui.Form`"
+          text `StrAssert.shouldContain` "no form route"
           text `StrAssert.shouldContain` "cannot be imported on the server"
       seam <- readTextFile "src/App/Ui/Sdk.purs"
       case seam of

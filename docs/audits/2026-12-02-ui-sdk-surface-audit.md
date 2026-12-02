@@ -23,13 +23,17 @@ The claim this document supports is narrower and true:
 | Theme menu | ui-sdk `Menu` + `MenuRadioGroup` | Same. |
 | Language menu | ui-sdk `Menu` + `MenuRadioGroup`, items rendered as real `<a>` | Same; `render` prop keeps the anchor. |
 | Theme preference | ui-sdk `createPreference` | Owns the value, `localStorage`, the pre-paint script. |
-| Plate carousel | ui-sdk `Carousel` | Scroll observation and page arithmetic are not expressible as markup. |
-| Photo lightbox | native `<dialog>` + Invoker Commands | Measured, see below. |
-| Contact form fields | `App.Ui.Form` (DaisyUI `fieldset`) | Measured, see below. |
+| Contact form fields | `App.Ui.Form` (DaisyUI `fieldset`) | Seam only; no route renders it here. |
 
-## The two exceptions, with their measurements
+This repo has no carousel, no lightbox, and no form route: it is the framework
+and docs site. Those surfaces live in `enora-chartier` and `vog`, and this
+document travels with them. `App.Ui.Form` exists here because the framework is
+the upstream source of the seam; the argument below is why every copy of it
+stays hand-rolled markup.
 
-### The lightbox is a native `<dialog>`
+## The exception, with its measurement
+
+### Why the lightbox (in the two site repos) is a native `<dialog>`
 
 `@ui-sdk/solid/dialog` **cannot be imported on the server**. Reproduced:
 
@@ -42,17 +46,18 @@ error: Client-only API called on the server side. …
 
 Every page here is produced by `renderToString` (ADR-017), so a module that
 throws at import cannot be in the document at all. Correctly noted in
-`vog/docs/adr/ADR-019-ui-sdk-behaviors.md`, including the earlier reading it
+`vog`'s `docs/adr/ADR-019-ui-sdk-behaviors.md`, including the earlier reading it
 corrects: this is an *import*-time failure, so `keepMounted` never gets a chance
 to matter. (`@ui-sdk/solid/drawer` and `/menu` throw the same way, which is why
 both are compiled into `ssr`/`dom` trees by `scripts/build-ui-sdk.js` — that
 split is not optional.)
 
-What the lightbox therefore uses is better for this job anyway: a real
-`<dialog>` opened by `command="show-modal"` / `commandfor`, which the browser
-handles with **no JavaScript**, plus a `form method="dialog"` close. The carousel
-inside is still ui-sdk. Asserted by `e2e/nojs.spec.js` → "the lightbox opens from
-markup alone", which runs with scripting disabled.
+What the lightbox in those repos therefore uses is better for this job anyway: a
+real `<dialog>` opened by `command="show-modal"` / `commandfor`, which the
+browser handles with **no JavaScript**, plus a `form method="dialog"` close. The
+carousel inside is still ui-sdk. Asserted in **both** repos by
+`e2e/nojs.spec.js` → "the lightbox opens from markup alone", which runs in the
+`no-js` project where `javaScriptEnabled: false`.
 
 One owner of carousel state, not two. Wrapping that in a modal primitive would
 have put the same page index behind two controllers, which is the class of bug
