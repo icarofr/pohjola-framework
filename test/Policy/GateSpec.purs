@@ -73,6 +73,14 @@ gateSpec =
         ]
       absent `shouldEqual` [ "src/App/Ui/NoSuchPrimitive.purs" ]
 
+    -- The compiled tree ships in both bundles, so an export nothing reads is
+    -- dead weight in every byte served. enora-chartier carried `dialog` and
+    -- `collapsible` readers-less; nothing noticed because no check looked at
+    -- the tree's contents.
+    it "every ui-sdk tree export has a reader in the adapter" do
+      orphans <- Scan.findTreeExportsWithoutReader
+      orphans `shouldEqual` []
+
     it "no hand-rolled interactive behavior (ui-sdk owns it)" do
       files <- liftGlob Policy.featureViewGlobPatterns
       let allFiles = files <> [ "src/App/Layout/Shell.purs" ]
@@ -95,6 +103,10 @@ gateSpec =
           -- the opposite, and it was wrong. Asserting the correction keeps a
           -- future edit from silently restoring the false version.
           text `StrAssert.shouldContain` "That was wrong"
+          -- The sweep is the difference between auditing the catalog and
+          -- auditing the ticket's guesses. Nine rows had no surface; that has
+          -- to stay written down or the next reader re-opens the question.
+          text `StrAssert.shouldContain` "The catalog sweep, not just the guessed rows"
       seam <- readTextFile "src/App/Ui/Sdk.purs"
       case seam of
         Left err -> err `shouldEqual` ""

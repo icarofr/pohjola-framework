@@ -111,3 +111,12 @@ passing through a panel that the signal still believed was closed.
 - Native `<details>` and the DaisyUI `drawer-toggle` checkbox remain correct in
   one place only: the `<noscript>` language list, where there is no script to
   run either way.
+
+- The catalog was swept, not sampled. All 55 documented components were checked
+  against all three trees, and nine of the plausible candidates had no surface
+  here at all — no FAQ, no facets, no tooltips, no scroll pane, and nav bars
+  that are flat links rather than panels behind triggers. The rejections are
+  recorded in the surface audit so they are decisions, not omissions.
+- An exported tree the adapter never reads is a cost, not a capability: the tree was already exact: four exports, four readers.
+  `Scan.findTreeExportsWithoutReader` now fails the gate on an orphaned export
+  or a disagreement between `tree.js` and `tree.dom.js`.

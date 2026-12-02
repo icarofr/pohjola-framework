@@ -23,6 +23,7 @@ module Test.Policy.Scan
   , findForbiddenInCode
   , findForbiddenInFiles
   , findMissingContractFiles
+  , findTreeExportsWithoutReader
   , findForeignImportsOutsideAllowlist
   , findAllowlistedModulesMissingForeignImport
   , findHardcodedTextInFiles
@@ -128,6 +129,39 @@ containsForeignImport str =
 -- | `uiPrimitiveModules` is what makes the feature-view import ban mean
 -- | something, so an entry naming a file that was never written is a rule about
 -- | nothing. This is the check that walks the list instead of the tree.
+-- | Every name a ui-sdk tree exports must have a reader in the adapter.
+-- |
+-- | The tree is bundled into *both* server and browser output, so an export
+-- | with no reader is not free: enora-chartier once exported `dialog` and
+-- | `collapsible` that `App.Ui.Sdk` never imported, putting two compiled trees
+-- | — including the largest primitive in the package — into every bundle.
+findTreeExportsWithoutReader :: Aff (Array String)
+findTreeExportsWithoutReader = do
+  ssr <- readTextFile "ui-sdk-trees/tree.js"
+  dom <- readTextFile "ui-sdk-trees/tree.dom.js"
+  adapter <- readTextFile "src/App/Ui/Sdk.js"
+  case ssr, dom, adapter of
+    Right s, Right d, Right a ->
+      pure (mapMaybe identity (map check (namesIn s)))
+      where
+      check name =
+        if
+          not (containsSubstring ("tree." <> name) a)
+            || not (containsSubstring ("as " <> name <> " ") d) then Just name
+        else Nothing
+    _, _, _ -> pure [ "ui-sdk-trees or App/Ui/Sdk.js unreadable" ]
+
+-- | Export names from a tree's `export * as name from "…"` lines.
+namesIn :: String -> Array String
+namesIn source =
+  mapMaybe extract (Common.split (Pattern "\n") source)
+  where
+  extract line = do
+    rest <- CodeUnits.stripPrefix (Pattern "export * as ") (trim line)
+    case uncons (Common.split (Pattern " ") rest) of
+      Just { head } -> Just head
+      Nothing -> Nothing
+
 findMissingContractFiles :: Array String -> Aff (Array String)
 findMissingContractFiles paths = do
   results <- for paths \path -> do

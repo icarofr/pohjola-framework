@@ -153,6 +153,47 @@ docstring explaining *why* a shape was removed must stay free to name it.
 Without that distinction the gate punishes the one place a future reader learns
 what bringing the shape back costs.
 
+
+## The catalog sweep, not just the guessed rows
+
+The table above was written from the ticket's list of likely areas, not from
+the package's actual contents. Closing that ticket meant checking **every**
+documented component — 55 of them — against all three trees, then answering per
+row instead of per ticket.
+
+Nine of the rows had no surface to convert at all. There is no FAQ content in
+any of the three sites (`H.details` count is 0; the word "details" appears three
+times and always in prose), no filter or facet control on the work index — it is
+a flat link list grouped by programme — no tooltip or popover on any affordance,
+and no long-page scroll pane. `navigation-menu` exists to group links into
+*panels behind triggers*; these nav bars are four flat destinations, so hiding
+them behind a trigger would be a lateral move that costs the reader a click.
+
+The remaining rows were answered with measurements rather than preference:
+
+| Candidate | Answer |
+| --- | --- |
+| `dialog` for the lightbox | **Rejected.** Script-only; `DialogContent` is absent from SSR when closed. The native dialog is the no-JS feature, not a workaround. |
+| `field`/`input` for the form | **Rejected, and unsafe.** A bare `input` throws `Cannot get child id from owner without an id` in SSR; a full `Field` composition would make validation messages script-only and regress a form that currently works with none. |
+| `toast` for the form result | **Rejected.** A toast is transient by definition; the form result is durable server-rendered page state that must survive a reload, and `role="status"` already announces it. |
+| `segmented-control`, `toggle-group`, `tooltip`, `popover`, `collapsible`, `accordion`, `scroll-area`, `navigation-menu` | **Rejected — no surface.** Listed to make clear they were checked, not overlooked. |
+
+### What the sweep did find
+
+Auditing the compiled tree, rather than the ticket's guesses, surfaced a real
+defect: `tree.js` here was already exact — four exports, four readers — so this repo's bundle was unaffected. The same check now guards it.
+
+Pruning it exposed the reason nothing had caught it — no check read the tree's
+contents. `Scan.findTreeExportsWithoutReader` now fails the gate when a tree
+export has no `tree.<name>` reader in `App.Ui.Sdk`, or when `tree.js` and
+`tree.dom.js` disagree about what they export. It is a regression test with
+teeth: re-adding `dialog` to the tree fails the gate with `["dialog"] ≠ []`,
+and removing it passes again.
+
+That is the same lesson as the map's third case — a list believed instead of
+measured. The guessed rows were fiction; the tree was where the drift actually
+was.
+
 ## What this document does not claim
 
 - It does not claim a primitive for every widget. u-sdk has 66 components and
