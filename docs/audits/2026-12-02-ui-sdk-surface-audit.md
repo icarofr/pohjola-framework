@@ -67,9 +67,13 @@ dialog whose content is decoration, and the wrong trade for a photo lightbox:
 the plates are the page's content, they carry `width`/`height` and reasonable
 `alt` text, and a reader with no JavaScript would get a trigger that opens
 nothing. A native `<dialog>` keeps every plate in the document and opens through
-`command="show-modal"` / `commandfor` with no script at all, which is asserted
-in `e2e/nojs.spec.js` → "the lightbox opens from markup alone" under the `no-js`
-project (`javaScriptEnabled: false`).
+`command="show-modal"` / `commandfor` with no script at all — which is why
+`e2e/nojs.spec.js` used to assert "the lightbox opens from markup alone".
+
+**Superseded:** ui-sdk's `Dialog` renders a `<div role="dialog">`, which no
+Invoker Command can show, so a ui-sdk lightbox is script-opened; its no-JS
+guarantee is `keepMounted` on `DialogContent`. This scaffolder ships no
+lightbox, so the conclusion above affected nothing here in practice.
 
 There is a second reason, and it is the one that matters most here: the plates
 already live inside a ui-sdk `Carousel`. Putting that carousel in a
