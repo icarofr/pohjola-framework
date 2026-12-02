@@ -223,6 +223,44 @@ id`), and the framework has no page that renders a carousel at all. The
 composition invariant is what can be asserted from the tree; enora's e2e suite
 covers the rendered result where a carousel actually exists.
 
+
+## The two invariants a manifest scan cannot reach
+
+Three of the drifts this map exists to stop are settled by source-level checks.
+Two are not, and they are now measured rather than deferred:
+
+### Focus state after load
+
+The "auto-selected hamburger" was the drawer's focus effect running its closed
+branch on the first pass, landing focus on the trigger and making it match
+`:focus-visible` the instant the page appeared. A file scan cannot see it — the
+code was correct-looking and every suite was green — so it is asserted by a
+browser probe that loads the page at a mobile viewport and requires
+`document.activeElement` to be neither the trigger nor anything with
+`:focus-visible`. Present in `e2e/navigation.spec.js` in all three sites.
+
+### Contrast against the palette that ships
+
+`TextTone` used to prove its floor by asserting an **alpha** (`>= 67`) and
+claiming `4.5:1` in a comment. Those are different claims: the ratio is fixed by
+the palette, so retuning `base-100` or `base-content` would leave the alpha test
+green while the page rendered under AA. `Test.Support.Contrast` now parses the
+stylesheet's own tokens, composites each tone over the surface at its alpha, and
+computes the WCAG 2.1 ratio. A regression fails with the measurement, not a
+boolean:
+
+```
+text-base-content reads 2.30:1 over base-100, under the 4.50:1 AA floor
+```
+
+Verified by darkening `base-content` toward the surface in each repo and
+confirming the failure above, then restoring. The floor is asserted against the
+light theme; the dark block restates the same variable names and was checked by
+hand (every tone clears 7:1 there).
+
+That is the honest boundary: one property needs a browser, one needs arithmetic
+over the tokens. Neither is covered by the manifest scan, and neither is left
+as an assertion in a comment any more.
 ## What this document does not claim
 
 - It does not claim a primitive for every widget. u-sdk has 66 components and

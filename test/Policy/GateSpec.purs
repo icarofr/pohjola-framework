@@ -118,6 +118,10 @@ gateSpec =
           -- The adapter comparison is where the framework's own defect was
           -- found. Losing it would leave the next reader re-deriving it.
           text `StrAssert.shouldContain` "The carousel adapter, compared across the three"
+          -- The two invariants a scan cannot reach. Both are measured now, and
+          -- the doc has to keep saying so or the next reader assumes they are
+          -- still open.
+          text `StrAssert.shouldContain` "two invariants a manifest scan cannot reach"
       seam <- readTextFile "src/App/Ui/Sdk.purs"
       case seam of
         Left err -> err `shouldEqual` ""
