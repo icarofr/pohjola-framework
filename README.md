@@ -97,7 +97,7 @@ Feature logic lives in isolated domain modules. Asynchronous effects compose cle
 ### Buffered SSR on Bun
 - **Native Bun Server Runtime:** Every response is one complete document rendered by `purs-solid` and served by `Bun.serve`; there is no streaming or fragment path to opt into.
 - **Instant Hot Reload:** Fast file watcher and dev server restarts with `make dev`.
-- **Zero-JS Resilience:** If JavaScript fails or is disabled, routes and forms use ordinary accessible HTML documents. The drawer opens from CSS alone, a dialog from native Invoker Commands, and the prefetch block is simply inert.
+- **Zero-JS Resilience:** If JavaScript fails or is disabled, routes and forms use ordinary accessible HTML documents. The drawer and the menus open from a script that calls ui-sdk's controllers; what stays no-JS is the *content* — links and form fields are server markup — and the prefetch block is simply inert.
 
 ### Built for AI Agents: Zero-Drift by Construction
 In loosely typed stacks, AI coding assistants frequently hallucinate missing properties, drop edge cases, forget localized translation keys, or produce inconsistent "utility soup" layouts.

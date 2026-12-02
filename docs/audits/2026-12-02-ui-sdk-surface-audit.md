@@ -177,7 +177,7 @@ The remaining rows were answered with measurements rather than preference:
 
 | Candidate | Answer |
 | --- | --- |
-| `dialog` for the lightbox | **Rejected.** Script-only; `DialogContent` is absent from SSR when closed. The native dialog is the no-JS feature, not a workaround. |
+| `dialog` for the lightbox | **Adopted where a lightbox exists.** `keepMounted` belongs on `DialogContent`, not `Dialog`, and there it server-renders the closed layer in full. Opening is script-only, so the no-JS guarantee is the content. This repo renders no lightbox. |
 | `field`/`input` for the form | **Rejected, and unsafe.** A bare `input` throws `Cannot get child id from owner without an id` in SSR; a full `Field` composition would make validation messages script-only and regress a form that currently works with none. |
 | `toast` for the form result | **Rejected.** A toast is transient by definition; the form result is durable server-rendered page state that must survive a reload, and `role="status"` already announces it. |
 | `segmented-control`, `toggle-group`, `tooltip`, `popover`, `collapsible`, `accordion`, `scroll-area`, `navigation-menu` | **Rejected — no surface.** Listed to make clear they were checked, not overlooked. |
