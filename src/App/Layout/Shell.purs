@@ -244,36 +244,39 @@ renderHeader props labels theme drawerHandle drawerOpen =
                 ( map (\entry -> navTextLink props.lang props.route entry.route entry.label) (navEntries labels)
                     <> [ contactNavLink props.lang labels ]
                 )
+            -- The menu is script: ui-sdk only builds its content once it is
+            -- open, so with no script there is no language menu at all. The
+            -- destinations are therefore also written as plain anchors inside a
+            -- `<noscript>`, which is the one place a no-JS reader can find
+            -- them. It is the same list `langMenu` renders, from the same
+            -- `languageEntries`.
+            --
+            -- It is deliberately a sibling of the `md:flex` wrapper, not a
+            -- child of it. Inside, it inherited the wrapper's `hidden md:flex`
+            -- and vanished below `md` — so a phone with no JavaScript had no
+            -- language links anywhere.
+            , H.noscript {}
+                [ H.ul { class: "flex items-center gap-3" }
+                    ( map
+                        ( \entry ->
+                            H.li {}
+                              [ H.a
+                                  { href: routeUrl entry.lang props.route
+                                  , class: "link link-hover text-sm"
+                                  }
+                                  [ text entry.label ]
+                              ]
+                        )
+                        (languageEntries labels)
+                    )
+                ]
             , H.div { class: "navbar-end items-center gap-1" }
                 [ H.div { class: "hidden items-center gap-1 md:flex" }
-                    [ langMenu props.lang props.route labels
-                    -- The menu is script: ui-sdk only builds its content once it
-                    -- is open, so with no script there is no language menu at
-                    -- all. The three destinations are therefore also written as
-                    -- plain anchors inside a `<noscript>`, which is the one
-                    -- place a no-JS reader can find them. It is the same list
-                    -- `langMenu` renders, from the same `languageEntries`.
-                    , H.noscript {}
-                        [ H.ul { class: "flex items-center gap-3" }
-                            ( map
-                                ( \entry ->
-                                    H.li {}
-                                      [ H.a
-                                          { href: routeUrl entry.lang props.route
-                                          , class: "link link-hover text-sm"
-                                          }
-                                          [ text entry.label ]
-                                      ]
-                                )
-                                (languageEntries labels)
-                            )
-                        ]
-                    ]
+                    [ langMenu props.lang props.route labels ]
                 , themeMenu labels theme
-                -- `DrawerTrigger`, not a button with an `onClick`. The trigger
-                -- is the primitive's own entry point: it opens, it closes on a
-                -- second press, and it publishes `aria-expanded` from the
-                -- drawer's live state, so nothing here mirrors a boolean.
+                -- A plain button calling the shared controller's `open()`:
+                -- the documented shape when the trigger lives outside the
+                -- sheet. `DrawerTrigger` only resolves a drawer it can see.
                 , drawerTriggerButton labels drawerHandle drawerOpen
                 ]
             ]

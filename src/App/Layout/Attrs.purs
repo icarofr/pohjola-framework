@@ -22,21 +22,15 @@ module App.Layout.Attrs
   , themeIcon
   , menuIcon
   , closeIcon
-  , isOpen
-  , dropdown
-  , closeDropdownElement
-  , isElementOpen
   ) where
 
 import Prelude
 
 import Data.Maybe (Maybe(..))
-import Effect (Effect)
 import Solid.DOM (element)
 import Solid.DOM.HTML as H
 import Solid.DOM.Aria as Aria
 import Solid.JSX (JSX)
-import Web.Event.Event (Event)
 import Solid.Signal (Accessor)
 
 -- | `og:title`, `og:image`, … — the attribute must literally be `property`.
@@ -265,66 +259,11 @@ sourceWithSizes props =
     }
     []
 
--- | A `<details>` disclosure bound to a signal.
--- |
--- | `dom-indexed`'s `HTMLdetails` row has `open` but no `ontoggle`, and SVG is
--- | not in it at all, so this is one more member of the same sanctioned seam:
--- | shapes the typed layer cannot express, kept in this module.
-dropdown
-  :: { id :: String
-     , isOpen :: Accessor Boolean
-     , onToggle :: Event -> Effect Unit
-     }
-  -> Array JSX
-  -> JSX
-dropdown props children =
-  element "details"
-    { class: "dropdown dropdown-end"
-    , id: props.id
-    , open: props.isOpen
-    , onToggle: props.onToggle
-    }
-    children
-
-foreign import detailsOpen :: Event -> Boolean
-
-foreign import closeElement :: String -> Effect Unit
-
-foreign import elementOpen :: String -> Boolean
-
--- | Whether the `<details>` with this id is open *right now*, read off the
--- | element.
--- |
--- | The signal is the wrong witness in the first task after a click: `toggle`
--- | is queued, so the element is open while the signal still reads closed. A
--- | dismissal path that trusts the signal alone lets Escape through in exactly
--- | the window a keyboard user is most likely to press it.
-isElementOpen :: String -> Boolean
-isElementOpen = elementOpen
-
--- | Close a disclosure by id.
--- |
--- | The signal and the element are two writers of one fact, and the element's
--- | own `toggle` arrives a task late. Closing both keeps the dismissal honest
--- | in that window instead of depending on which one lands first.
-closeDropdownElement :: String -> Effect Unit
-closeDropdownElement = closeElement
-
 -- | An annotated empty child list. Without the annotation `element "path" {} []`
 -- | leaves the children type ambiguous, because an empty array could be a text
 -- | binding or a list of nodes.
 noChildren :: Array JSX
 noChildren = []
-
--- | Whether a `<details>` is open, read from the element the listener is on.
--- |
--- | `Solid.Internal.Props` (where `purs-solid` reads `checked` for a checkbox)
--- | is internal, and `solid-js` does not hand the underlying event to a handler — it
--- | wraps it, so the event has no `target`. `currentTarget` survives that
--- | wrapping, so this reads the disclosure's own state rather than guessing at
--- | the event's shape.
-isOpen :: Event -> Effect Boolean
-isOpen event = pure (detailsOpen event)
 
 -- | One theme glyph. SVG is a separate namespace from HTML and `dom-indexed`
 -- | has no row for it, so this is the same sanctioned seam as `og:*`: attribute

@@ -258,7 +258,6 @@ spec = do
     it "Policy.Contract lists every FFI module, exactly" do
       Policy.ffiAllowlist `shouldEqual`
         [ "src/App/Ui/Sdk.purs"
-        , "src/App/Layout/Attrs.purs"
         , "src/App/ServerBun.purs"
         , "src/App/FetchBun.purs"
         , "src/App/Bun.purs"

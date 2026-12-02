@@ -49,11 +49,6 @@ ffiAllowlist =
     -- and one import per primitive family; behavior lives in the primitive, and
     -- this module only marshals props in and callbacks out.
     "src/App/Ui/Sdk.purs"
-  -- Read `open` off the `<details>` a `toggle` listener is on: `dom-indexed`
-  -- binds `open` but has no `ontoggle`, and the wrapped event has no
-  -- `target`. Also the sole home for SVG and attribute shapes the typed layer
-  -- cannot express.
-  , "src/App/Layout/Attrs.purs"
   -- The server adapters: request/response marshalling, HTTP calls, the OS and
   -- filesystem seams the CLI needs, and Bun's SQL client.
   , "src/App/ServerBun.purs"

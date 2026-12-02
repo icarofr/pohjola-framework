@@ -18,8 +18,9 @@ Level 2 doesn't follow the page's own theme toggle.
 |---|---|---|
 | Navbar, drawer, footer, theme menu | `App.Layout.Shell` (`siteShell`) | Feature `View.purs` |
 | Route-aware nav links | `navEntries` + `navTextLink` + `activeNavClass` | Hand-rolled `<a>` with a hand-picked class in features |
-| Theme persistence / `data-theme` | `App.Theme.themeInitScript` (pre-paint), `Shell.applyTheme` (click) | Inline `html.dark` or a second storage key |
-| Open/closed state of the two menus | `createSignal` inside `siteShell`, bound to `<details>` | Raw attributes mirrored into strings |
+| Theme persistence / `data-theme` | `Sdk.chromePreferences` (ui-sdk `createPreference`: the value, `localStorage`, the pre-paint script) | A second storage key, or `applyTheme` by hand |
+| Open/closed state of the two menus | ui-sdk `Menu`, owned by the primitive | A `createSignal` mirroring `<details>.open` |
+| Drawer open/closed, focus, `inert` | `Sdk.renderDrawer` (ui-sdk `Drawer`) + `Sdk.createDrawerHandle` | A checkbox `drawer-toggle` and document listeners |
 
 ## Adding or changing a nav item
 
@@ -71,22 +72,30 @@ new chrome surface appears.
 
 - Themes: `pohjola` / `pohjola-dark` in `css/input.css`; `system` removes
   `data-theme` so `prefers-color-scheme` decides.
-- Desktop: `themeMenu` — a `<details>` disclosure, so it opens with no script;
-  `Attrs.dropdown` mirrors the element's open state into a signal so Escape and
-  outside-click close the element *and* the signal.
-- Mobile drawer: the same option list rendered as `themeButton` rows; no popover
-  to close.
+- Desktop: `themeMenu` — a ui-sdk `Menu` wrapping a `MenuRadioGroup`
+  (`Sdk.renderMenu` + `Sdk.radioItems`). The primitive owns roving focus,
+  typeahead, Escape, outside-press dismissal and `data-checked` on the selected
+  item; nothing here compares strings to decide which row is marked.
+- Mobile drawer: the **same** `themeMenu` primitive inside the sheet — not a
+  flattened copy. A `MenuRadioGroup` rendered outside a `<Menu>` throws at
+  runtime, which is how the previous flattened copy was caught.
 - Glyph: all three icons are rendered and CSS reveals the one matching
   `data-theme-pref`, so the trigger is right from first paint with no JS branch.
-- Selecting a theme: `applyTheme` writes `data-theme`, `data-theme-pref`, and
-  localStorage — the same key `themeInitScript` reads before paint.
+- Selecting a theme: `Sdk.setThemePreference` settles the ui-sdk preference.
+  `createPreference` owns the value, `data-theme-pref`, `localStorage` and the
+  pre-paint script; `Sdk.chromePreferences` maps the preference onto the DaisyUI
+  palette (`data-theme` present for light/dark, removed for `system` so
+  `prefers-color-scheme` applies).
 
 ## Language switcher
 
-- Desktop: `langMenu`, the **same** `<details>` + `dropdownPanelClass` /
-  `dropdownItemClass` recipe as the theme menu.
-- Mobile drawer: flat language links via `langLink` — same `dropdownItemClass`
-  rows as the theme buttons beside them.
+- Desktop: `langMenu`, the **same** `Sdk.renderMenu` + `Sdk.radioItems` recipe
+  as the theme menu, with each item rendered as a real anchor through the
+  primitive's documented `render` prop — Enter follows the link like a click.
+- Mobile drawer: the same `langMenu` primitive, not a flattened link list.
+- No JS: the `Menu` cannot open, so the destinations are also real anchors in a
+  `<noscript>` list from `languageEntries` — a sibling of the `md:flex` wrapper,
+  never a child of it, so it is not hidden below `md`.
 - **Every language link is a plain anchor** to `routeUrl target route`
   (`header a[href="/fr/about"]` is the stable selector). Changing language is a
   document request, not a client action: the new document arrives already in the
@@ -98,14 +107,19 @@ Never hand-roll a second dropdown width or item class — change
 `dropdownPanelClass` / `dropdownItemClass` in `App/Layout/Shell.purs` so both
 menus move together.
 
-The hamburger `<label>` names the checkbox via `for`; do not put `aria-label` on
-the label as well. Footer column titles use `footerTitleClass` plus
+The hamburger is a real `<button>` (`drawerTriggerButton`) calling
+`Sdk.openDrawer` on the shared controller, with `aria-expanded` mirroring the
+drawer's own `onOpenChange` and `aria-controls` naming the panel. Never a
+labelled checkbox. Footer column titles use `footerTitleClass` plus
 `TextTone.Ink` — Daisy's 60% mute is not a contrast token.
 
 ## Pre-ship checks
 
-- [ ] Changes only in `App/Layout/Shell.purs` (or `App/Layout/Attrs.purs` if
-      adding a real DOM seam).
+- [ ] Changes only in `App/Layout/Shell.purs` (or `App/Layout/Attrs.purs` for
+      an attribute shape the typed layer cannot express).
+- [ ] No behavior re-implemented by hand: drawer, menus and theme preference are
+      ui-sdk primitives through `App.Ui.Sdk`. If it is interactive and ui-sdk has
+      a primitive for it, the primitive is the answer.
 - [ ] Nav links go through `navEntries` + `navTextLink` + `activeNavClass`.
 - [ ] `Contract.marker` attributes unchanged unless intentional.
 - [ ] `make gate` + `make test` + `bun x playwright test` pass.
