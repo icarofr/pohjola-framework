@@ -169,6 +169,17 @@ openDialogButtonWith props children = case props.label of
     element "button"
       { type: "button"
       , class: props.class
+      -- Explicit `tabindex`, not a redundant default. Safari on macOS with
+      -- "Keyboard navigation" below "All controls" (`AppleKeyboardUIMode`
+      -- 0/1, the default) Tabs only to elements that carry a tabindex of
+      -- their own; a bare `<button>` is skipped along with every other form
+      -- control. Measured on a two-plate project: plain Tab reached the
+      -- carousel's indicators (ui-sdk sets one) and skipped the plates, the
+      -- viewport and both step buttons, so the lightbox could not be opened
+      -- by keyboard at all. Option-Tab is Safari's escape hatch, but
+      -- requiring a modifier to reach the primary control of a page is not
+      -- accessible.
+      , tabindex: 0
       -- The command *value* is the argument the Invoker Command has no field
       -- for: a dialog that pages through items reads it back to land on the
       -- one the visitor clicked. It travels as the command's value rather than
@@ -185,6 +196,9 @@ openDialogButtonWith props children = case props.label of
     element "button"
       { type: "button"
       , class: props.class
+      -- Same reason as the branch above: Safari's limited Tab skips a button
+      -- without an explicit tabindex.
+      , tabindex: 0
       , command: "show-modal"
       , commandfor: props.target
       , value: show props.plate
