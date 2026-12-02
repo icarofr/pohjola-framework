@@ -40,7 +40,7 @@ module Test.Policy.Scan
 import Prelude
 
 import App.Bun (exists, glob, readTextFile)
-import Data.Array (concat, elem, filter, last, length, mapMaybe, uncons)
+import Data.Array (concat, elem, filter, length, mapMaybe, uncons)
 import Data.Char (toCharCode)
 import Data.Either (Either(..))
 import Data.Foldable (any)
