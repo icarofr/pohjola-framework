@@ -1,0 +1,185 @@
+diff --git a/dist/components/carousel/carousel-api.js b/dist/components/carousel/carousel-api.js
+index 784c74b99652c5787504b59a58d8ff0b17da75d6..f8cc11608b4e5fabf279f35c1c3fc4bffbf8c8d3 100644
+--- a/dist/components/carousel/carousel-api.js
++++ b/dist/components/carousel/carousel-api.js
+@@ -151,7 +151,7 @@ function carouselApiBody(context) {
+       heading = void 0;
+     }
+   }
+-  function followPage({ animate = true } = {}) {
++  function followPage({ animate = true, takeOver = false } = {}) {
+     if (loop.isRotating() || !motion || !measured || motion.isHeld() || !animate && motion.isMoving()) {
+       return;
+     }
+@@ -159,6 +159,12 @@ function carouselApiBody(context) {
+     if (!layout[index]) {
+       return;
+     }
++    // Where the user's own scroll came to rest is the browser's to line up, with
++    // CSS snapping on a snapping carousel. Springing there would fight the snap
++    // the browser is already running, which is the stutter this patch is about.
++    if (animate && !takeOver && isLeftToBrowser(index)) {
++      return;
++    }
+     held = void 0;
+     if (animate && !loop.rotateToward(index, heading) && motion.isMoving()) {
+       held = { heading };
+@@ -169,6 +175,18 @@ function carouselApiBody(context) {
+       motion.moveTo(visual.indexOf(index), { animate });
+     }
+   }
++  // After a finger caught a spring the snapping is off, so the carousel lines
++  // that one up itself. After a plain native scroll, snapping is on and the
++  // browser owns the final position.
++  function isLeftToBrowser(index) {
++    const { dragFree, snapping } = store.get();
++    return (
++      (dragFree || snapping) &&
++      motion !== void 0 &&
++      motion.restedFromScroll() &&
++      nearestPage(layout, motion.position()) === index
++    );
++  }
+   let snapAreas = false;
+   function measure() {
+     measureQueued = false;
+@@ -330,9 +348,10 @@ function carouselApiBody(context) {
+     if (index + 1 !== store.get().page) {
+       go(index + 1, reason, cause.event);
+     }
+-    if (!store.get().dragFree) {
+-      followPage();
+-    }
++    // `followPage` decides: after a native scroll the browser lines it up, after
++    // a finger caught a spring the carousel does. Asking unconditionally is what
++    // made the page and the scroll disagree on iOS.
++    followPage();
+     rested();
+   }
+   function whileEnabled(attach) {
+diff --git a/dist/components/carousel/carousel-motion.js b/dist/components/carousel/carousel-motion.js
+index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a06839c363b6 100644
+--- a/dist/components/carousel/carousel-motion.js
++++ b/dist/components/carousel/carousel-motion.js
+@@ -28,6 +28,8 @@ function createCarouselMotion(options) {
+   let userScrolled = false;
+   let restMissed = false;
+   let restTimer = 0;
++  let quietSince = 0;
++  let restedFromScroll = false;
+   let pointerId = null;
+   let dragging = false;
+   let mouseDragged = false;
+@@ -147,6 +149,7 @@ function createCarouselMotion(options) {
+   }
+   function startSpring(effect, startTime) {
+     stopSpring();
++    restedFromScroll = false;
+     pendingPosition = null;
+     const { from, to, velocity } = effect;
+     const isStill = Math.abs(to - from) < 0.5 && Math.abs(velocity) < 0.01;
+@@ -199,6 +202,10 @@ function createCarouselMotion(options) {
+     const at = position();
+     return options.positions().some((position2) => Math.abs(position2 - at) < 1);
+   }
++  // Off a page and not `dragFree`: still moving, or resting between snap points.
++  function canRestHere() {
++    return !options.dragFree() && isOnPage();
++  }
+   function onScroll(event) {
+     const at = position();
+     const isOwn = written !== null && Math.abs(at - written) < 1;
+@@ -207,13 +214,21 @@ function createCarouselMotion(options) {
+       return;
+     }
+     userScrolled = true;
++    restedFromScroll = false;
++    quietSince = performance.now();
+     lastScrollEvent = event;
+     options.onScroll();
+-    if (supportsScrollEnd) {
+-      return;
+-    }
++    // A `scrollend` is not a rest signal here. Safari fires it around 100ms into
++    // a snapping swipe (at 2000-3000px/s) and again at the real end, and on iOS
++    // it arrives ~10ms after a `touchstart` that lands during a bounce. Trusting
++    // it made the carousel spring while momentum, snapping or the rubber band was
++    // still moving the viewport, which it then fought frame by frame. So a rest
++    // is always "no scroll for a quiet window", whether or not `scrollend` exists.
++    restAfter(quietTimeout);
++  }
++  function restAfter(delay) {
+     view.clearTimeout(restTimer);
+-    restTimer = view.setTimeout(() => onRest(event), restTimeout);
++    restTimer = view.setTimeout(onRest, delay);
+   }
+   function onRest(event) {
+     if (spring || dragging || !userScrolled) {
+@@ -223,7 +238,16 @@ function createCarouselMotion(options) {
+       restMissed = true;
+       return;
+     }
++    // Off a page, a short quiet spell may still be momentum. Wait for the whole
++    // window instead of taking the first gap the event stream happens to leave.
++    const quietFor = performance.now() - quietSince;
++    if (!canRestHere() && quietFor < quietTimeout) {
++      restAfter(quietTimeout - quietFor);
++      return;
++    }
++    view.clearTimeout(restTimer);
+     userScrolled = false;
++    restedFromScroll = true;
+     const touch = touched;
+     touched = false;
+     restHere();
+@@ -241,9 +265,17 @@ function createCarouselMotion(options) {
+   }
+   function onTouchEnd() {
+     touching = false;
++    if (!userScrolled) {
++      return;
++    }
++    quietSince = performance.now();
+     if (restMissed) {
+       restMissed = false;
+       onRest();
++    } else {
++      // The finger is gone but the scroll is not: iOS keeps bouncing, and the
++      // next `scrollend` may be the one it already refused to trust.
++      restAfter(quietTimeout);
+     }
+   }
+   function isHeld() {
+@@ -366,6 +398,10 @@ function createCarouselMotion(options) {
+     isHeld,
+     /** Whether it's held, or a spring is moving it, so new layout shouldn't jump it. */
+     isMoving: () => isHeld() || spring !== null,
++    /** Whether the user's own scroll hasn't come to rest yet. */
++    isScrolling: () => userScrolled,
++    /** Whether it's still where the user's own scroll came to rest. */
++    restedFromScroll: () => restedFromScroll,
+     /** Moves to a page index: springs there from wherever it is, or jumps without `animate`. */
+     moveTo(index, { animate = true } = {}) {
+       const positions = options.positions();
+diff --git a/dist/components/carousel/carousel.js b/dist/components/carousel/carousel.js
+index 0a6e6afd16c955def2b8182d5c8c8ca2e121b25f..203112364c2ef47e9b798f0ebae5bff0479a4a1b 100644
+--- a/dist/components/carousel/carousel.js
++++ b/dist/components/carousel/carousel.js
+@@ -195,7 +195,16 @@ var carouselPrimitive = /* @__PURE__ */ definePrimitive({
+       // Slides out of view leave the tab order and the accessibility tree,
+       // except one that holds focus, until focus leaves it.
+       live: live((state, { key }) => {
+-        const hidden = !state.disabled && state.pageCount !== null && !state.inView.includes(key) && state.focused !== key;
++        // During a spring neither slide is half-shown, so `inView` is empty for
++        // part of every programmatic page: `isSlideInView` asks for half a slide
++        // and the outgoing one is past it while the incoming one is short of it.
++        // Hiding every slide then removes all of them from the accessibility
++        // tree at exactly the moment a live region should say which one arrived.
++        // Fall back to the page the carousel is on, so at least that one stays
++        // exposed for the whole move.
++        const onPage = state.pageCount === null ? [] : (state.pages[state.page - 1] ?? []);
++        const exposed = state.inView.length > 0 ? state.inView : onPage;
++        const hidden = !state.disabled && state.pageCount !== null && !exposed.includes(key) && state.focused !== key;
+         return {
+           inert: hidden ? "" : void 0,
+           "aria-hidden": hidden ? "true" : void 0,
