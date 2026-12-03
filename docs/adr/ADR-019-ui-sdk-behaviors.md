@@ -130,6 +130,17 @@ site is a build step, a dependency, and a policy allowlist entry that buy
 nothing. Anything adopting a carousel again reinstates the seam in an
 application, where the markup that needs it exists.
 
+The template still **pins and patches** the package, because a generated app
+inherits whatever the template ships. `@ui-sdk/core` is at `0.1.0-beta.23` with
+`patches/@ui-sdk%2Fcore@0.1.0-beta.23.patch`, carrying the same two fixes as
+`vog` and `enora-chartier`: a native scroll now settles after 240 ms of quiet
+instead of on `scrollend` (`vercel-labs/ui#819` — Safari fires it mid-momentum,
+iOS during a rubber band, and the carousel then springs against the native
+scroll), and an in-flight slide keeps its accessibility exposure instead of being
+`inert` because `inView` is momentarily empty mid-spring. Without the patch every
+app scaffolded from this template would start with the defect and need its own
+fix, so the pin is part of what the template means by "the carousel is ui-sdk's".
+
 ### Drawer, Menu, Dialog: not adopted (they cannot even be imported server-side)
 
 All three are popups. They do not merely fail to render on the server — they
