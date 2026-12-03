@@ -58,10 +58,21 @@ index 784c74b99652c5787504b59a58d8ff0b17da75d6..f8cc11608b4e5fabf279f35c1c3fc4bf
    }
    function whileEnabled(attach) {
 diff --git a/dist/components/carousel/carousel-motion.js b/dist/components/carousel/carousel-motion.js
-index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a06839c363b6 100644
+index 6ca7849f777256cdf840cb5cb81e8e0db531302e..abdfebb29aaec32b0285bac6d1ee5b490f2888f3 100644
 --- a/dist/components/carousel/carousel-motion.js
 +++ b/dist/components/carousel/carousel-motion.js
-@@ -28,6 +28,8 @@ function createCarouselMotion(options) {
+@@ -12,6 +12,10 @@ import { on } from "../../foundation/kernel/events.js";
+ import { swallowNextClick } from "../../foundation/drag-and-drop/pointer.js";
+ var ignoredTargets = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-carousel-no-drag]';
+ var restTimeout = 120;
++// A scroll off a page, or with `dragFree`, rests only after this long with no
++// scroll: Safari fires `scrollend` before momentum or a rubber band ends, and
++// iOS pauses for longer than `restTimeout` inside a bounce.
++var quietTimeout = 2 * restTimeout;
+ var freeDecelerationRate = 0.998;
+ function createCarouselMotion(options) {
+   const { viewport } = options;
+@@ -28,6 +32,8 @@ function createCarouselMotion(options) {
    let userScrolled = false;
    let restMissed = false;
    let restTimer = 0;
@@ -70,7 +81,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
    let pointerId = null;
    let dragging = false;
    let mouseDragged = false;
-@@ -147,6 +149,7 @@ function createCarouselMotion(options) {
+@@ -147,6 +153,7 @@ function createCarouselMotion(options) {
    }
    function startSpring(effect, startTime) {
      stopSpring();
@@ -78,7 +89,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
      pendingPosition = null;
      const { from, to, velocity } = effect;
      const isStill = Math.abs(to - from) < 0.5 && Math.abs(velocity) < 0.01;
-@@ -199,6 +202,10 @@ function createCarouselMotion(options) {
+@@ -199,6 +206,10 @@ function createCarouselMotion(options) {
      const at = position();
      return options.positions().some((position2) => Math.abs(position2 - at) < 1);
    }
@@ -89,7 +100,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
    function onScroll(event) {
      const at = position();
      const isOwn = written !== null && Math.abs(at - written) < 1;
-@@ -207,13 +214,21 @@ function createCarouselMotion(options) {
+@@ -207,13 +218,21 @@ function createCarouselMotion(options) {
        return;
      }
      userScrolled = true;
@@ -115,7 +126,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
    }
    function onRest(event) {
      if (spring || dragging || !userScrolled) {
-@@ -223,7 +238,16 @@ function createCarouselMotion(options) {
+@@ -223,7 +242,16 @@ function createCarouselMotion(options) {
        restMissed = true;
        return;
      }
@@ -132,7 +143,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
      const touch = touched;
      touched = false;
      restHere();
-@@ -241,9 +265,17 @@ function createCarouselMotion(options) {
+@@ -241,9 +269,17 @@ function createCarouselMotion(options) {
    }
    function onTouchEnd() {
      touching = false;
@@ -150,7 +161,7 @@ index 6ca7849f777256cdf840cb5cb81e8e0db531302e..5c2d0706862a195f1555ead3b6e2a068
      }
    }
    function isHeld() {
-@@ -366,6 +398,10 @@ function createCarouselMotion(options) {
+@@ -366,6 +402,10 @@ function createCarouselMotion(options) {
      isHeld,
      /** Whether it's held, or a spring is moving it, so new layout shouldn't jump it. */
      isMoving: () => isHeld() || spring !== null,

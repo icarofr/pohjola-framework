@@ -239,7 +239,7 @@ test:
 	@# tree has no `output/App.Ui.Sdk.Generated/` and the suite fails to import.
 	$(BUN) scripts/build-ui-sdk.js
 	$(BUN) -e "import { main } from './output/Test.Main/index.js'; main()"
-	$(BUN) test scripts/pick-port.test.js
+	$(BUN) test scripts/pick-port.test.js scripts/carousel-settle.test.js
 
 ## test/integration: run Venom HTTP tests via Docker Compose
 .PHONY: test/integration
