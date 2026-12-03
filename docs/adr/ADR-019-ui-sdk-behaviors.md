@@ -141,6 +141,14 @@ scroll), and an in-flight slide keeps its accessibility exposure instead of bein
 app scaffolded from this template would start with the defect and need its own
 fix, so the pin is part of what the template means by "the carousel is ui-sdk's".
 
+`scripts/carousel-settle.test.js` guards both: it drives the shipped
+`carousel-motion.js` with a fake viewport and clock, and three of its five cases
+fail against stock `beta.23`. It exists because browser-level tests cannot see
+this — with a scripted `scrollLeft`, CSS snapping turns the page regardless of
+`scrollend` — and because the first version of this patch was wrong in a way e2e
+could not catch: it referenced `quietTimeout`, which is on the upstream branch
+but not in `beta.23`, so every `onScroll` threw and the rest timer never armed.
+
 ### Drawer, Menu, Dialog: not adopted (they cannot even be imported server-side)
 
 All three are popups. They do not merely fail to render on the server — they
