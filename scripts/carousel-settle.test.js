@@ -208,6 +208,51 @@ describe("carousel motion rest", () => {
     expect(rests, "it must rest, exactly once").toEqual([400]);
   });
 
+  // `carousel-api` reads these two to decide whether the final position is the
+  // browser's to line up or the carousel's to spring to. If either is wrong the
+  // carousel fights the snap it just waited for, which is the defect again.
+  test("it reports the user's scroll as live until it rests", async () => {
+    const { motion, clock } = harness;
+
+    expect(motion.isScrolling(), "nothing has scrolled yet").toBe(false);
+    expect(motion.restedFromScroll(), "so nothing rested from a scroll").toBe(false);
+
+    clock.scroll(180);
+    expect(motion.isScrolling(), "a scroll in progress is live").toBe(true);
+    expect(motion.restedFromScroll(), "and has not rested").toBe(false);
+
+    // An early `scrollend` must not flip the flag that hands the position to
+    // CSS snapping.
+    clock.scrollEnd();
+    await clock.advance(140);
+    expect(motion.isScrolling(), "an early `scrollend` does not end the scroll").toBe(true);
+    expect(motion.restedFromScroll(), "nor does it count as a rest").toBe(false);
+
+    await clock.advance(400);
+    expect(motion.isScrolling(), "it is no longer scrolling").toBe(false);
+    expect(
+      motion.restedFromScroll(),
+      "the position is now the browser's to line up"
+    ).toBe(true);
+  });
+
+  test("a programmatic move clears the rested-from-scroll claim", async () => {
+    const { motion, clock } = harness;
+
+    clock.scroll(400);
+    await clock.advance(900);
+    expect(motion.restedFromScroll()).toBe(true);
+
+    // Paging by button springs from here, so the position is no longer the
+    // browser's: `isLeftToBrowser` must stop vouching for it.
+    motion.moveTo(2);
+    expect(
+      motion.restedFromScroll(),
+      "a spring takes the position back from the browser"
+    ).toBe(false);
+    expect(motion.isScrolling(), "and it is not a user scroll").toBe(false);
+  });
+
   test("a scroll off a page waits the whole quiet window", async () => {
     const { clock, rests } = harness;
 
