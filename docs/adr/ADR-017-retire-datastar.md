@@ -103,22 +103,58 @@ the nodes are adopted rather than re-created. The consequence is visible in the
 console: `hydration-ok`, which `e2e/navigation.spec.js` asserts on every
 navigation.
 
-**The bundle, measured rather than estimated.** `make client` emits
-`static/assets/js/client.js` at **227,099 B raw / 70,160 B gzip / 62,281 B
-brotli** (re-measured after ADR-023 deleted the behavior seam; the earlier port
-measured 212,330 B / 67,378 B / 59,823 B). The retired `datastar.js` was 30,732 B raw / 12,156 B gzip / 11,020 B
-brotli. That is *more* bytes, and the honest trade is stated here rather than
-dressed up:
+**The bundle, measured rather than estimated.** This figure has moved twice since
+the port. The table replaces the single number that used to sit here, because a
+bare number in a document nobody re-measures is how the first correction became
+necessary.
+
+`make client` emits a content-hashed file plus `static/assets/js/client-manifest.json`
+(the hash lets the asset be served `immutable`; the manifest is what the document
+reads to find it):
+
+| state | raw | gzip | brotli |
+|---|---|---|---|
+| the original port | 212,330 B | 67,378 B | 59,823 B |
+| after ADR-023 deleted the behavior seam (first time this was measured) | 227,099 B | 70,160 B | 62,281 B |
+| **current `master`, after ui-sdk reached the shell** | **507,589 B** | **172,261 B** | **150,870 B** |
+
+The retired `datastar.js` was 30,732 B raw / 12,156 B gzip / 11,020 B brotli, so
+the client is now **16.5×** the transport it replaced by raw size, or **13.7×**
+by brotli (the compression ratio differs because Solid minifies more
+favourably). The 227,099 B figure above was re-verified by building `77264671e`
+from a clean clone, so the old number was accurate when written and is simply out
+of date now.
+
+The growth is attributable and was measured with `esbuild --metafile` on the
+current tree, which is the tool this ADR should have named the first time:
+
+| category | bytes in output | share |
+|---|---|---|
+| `@ui-sdk/*` | 225,868 | 44.6% |
+| PureScript app (`output/`) | 138,234 | 27.3% |
+| Solid runtime (`solid-js`, `@solidjs/*`) | 112,565 | 22.2% |
+| `Data.I18n` dictionary | 30,300 | 6.0% |
+
+The single largest input file is `Data.I18n` at 30.3 kB: the whole dictionary,
+every locale, ships to the browser on every page. That is the "dictionary slice"
+this ADR already named as the obvious lever, and it is still not done. ui-sdk
+reaching the shell (`304df51e0` → `c6e1d41d7`) is what took the total from
+227 kB to 507 kB; those commits are the cause, not a later change.
 
 - The bytes buy two properties this ADR is about: one rendering model instead of
-  two, and a CSP with no `'unsafe-eval'`.
+  two, and a CSP with no `'unsafe-eval'`, and now also one component library on
+  both sides of the seam.
 - The browser graph is small (a handful of signals, two effects, two memos) but
   the hydration path pulls the shell, the page templates, the route table and the
   i18n dictionary. Pruning that — a per-route client graph, or a dictionary slice
   — is the obvious next lever and is not done here.
-- It is **not** gzip-encoded by this app: the static handler serves the file as
-  written, so ~227 kB is what a visitor's parser sees unless the host compresses
-  at the edge.
+- **This app does not compress the bundle**: the static handler serves the file as
+  written. The edge does, measured: production returns `content-encoding: br`, so
+  a visitor transfers ~150 kB, not 507 kB. The raw figure is what matters to the
+  parser and to anyone reading this table, which is why both are stated.
+- Nothing here is a regression in *behaviour*. It is a cost that was not
+  re-measured as the client grew, which is why it is now a table with dates in it
+  rather than a single number that silently rots.
 
 **The gate sees everything.** `make gate` is 28/28 — including the probe tests
 that pin *both* ways a `<script>` element can be constructed, and (added with

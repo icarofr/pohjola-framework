@@ -11,7 +11,7 @@ translating before they can be read as current:
 
 | Clause | Then (2026-08) | Now (ADR-017) |
 |---|---|---|
-| Browser JS | two pinned Alpine assets checked against `static/assets/SHA256SUMS` | **one** first-party script, `static/assets/js/client.js`, built from `src/App/Browser/*` by `make client` (built, not vendored — so it is gitignored and `make assets-check` asserts only it exists) |
+| Browser JS | two pinned Alpine assets checked against `static/assets/SHA256SUMS` | **one** first-party script, built from `scripts/client.js` + `src/App/Browser/*` by `make client`. It is emitted content-hashed (`client-<hash>.js`) with `client-manifest.json` naming it, because a hashed asset can be served `immutable`; built, not vendored, so it is gitignored and `make assets-check` asserts only the entry and its manifest exist |
 | Inline `<script>` | three `HeadScript`s | `App.Layout.Head` is the **only** module allowed to construct a script element (`Policy.scriptAllowlist`); everything else fails `no script elements outside allowlist` |
 | Interactivity | Alpine attributes in the `Html` ADT | typed `Solid.Signal` writes in the one component tree (`App.Layout.Shell`), or a platform mechanism (a checkbox, `<details>`, Invoker Commands); no attribute-embedded JavaScript, and no `onclick` strings |
 | CSP | `'unsafe-eval'` + `'strict-dynamic'` accepted | `script-src 'nonce-<random>' 'self'` — neither directive appears in `src/` at all |
