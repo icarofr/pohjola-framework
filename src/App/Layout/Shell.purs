@@ -226,6 +226,10 @@ renderHeader props labels theme drawerHandle drawerOpen =
   H.header
     { class: "sticky top-0 z-50 border-b border-base-300 bg-base-200/85 text-base-content shadow-sm backdrop-blur-lg"
     , "data-template": Contract.siteHeader
+    -- The View Transition group for the sticky shell (prototype, see
+    -- `App.Layout.ViewTransition`). Named so the header morphs in place across
+    -- a cross-document navigation instead of cross-fading with the body.
+    , "data-site-shell": ""
     }
     [ H.div { class: "container mx-auto px-4 max-w-6xl px-4 sm:px-6" }
         [ H.div { class: "navbar min-h-16 px-0" }

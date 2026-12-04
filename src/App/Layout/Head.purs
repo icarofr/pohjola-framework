@@ -49,13 +49,15 @@ import Solid.JSX (JSX, fragment, text)
 type Chrome =
   { linkedCss :: Boolean
   , liveReload :: Boolean
+  -- | Cross-document View Transitions (prototype). See `App.Layout.ViewTransition`.
+  , viewTransitions :: Boolean
   }
 
 productionChrome :: Chrome
-productionChrome = { linkedCss: false, liveReload: false }
+productionChrome = { linkedCss: false, liveReload: false, viewTransitions: false }
 
 devChrome :: Chrome
-devChrome = { linkedCss: true, liveReload: true }
+devChrome = { linkedCss: true, liveReload: true, viewTransitions: false }
 
 chromeFor :: Boolean -> Chrome
 chromeFor true = devChrome

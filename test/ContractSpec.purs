@@ -95,7 +95,7 @@ testEmail = defaultEmailAddress
 -- | `App.Main` performs: page body, `siteShell`, `documentHtml`.
 renderStaticPage :: Route -> Lang -> Aff String
 renderStaticPage route lang = do
-  body <- liftEffect (renderDocumentWith { linkedCss: false, liveReload: false } Nothing stubConfig.baseUrl "test-nonce-123" lang route (renderRoute route lang))
+  body <- liftEffect (renderDocumentWith { linkedCss: false, liveReload: false, viewTransitions: false } Nothing stubConfig.baseUrl "test-nonce-123" lang route (renderRoute route lang))
   pure body
 
 -- | A bare node's server markup, for assertions about a fragment rather than a
@@ -387,7 +387,7 @@ spec = do
       html `StrAssert.shouldNotContain` "atelier-lightbox"
 
     it "still ships only the link when the sheet is linked" do
-      html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: false } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
+      html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: false, viewTransitions: false } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
       html `StrAssert.shouldContain` "rel=\"stylesheet\""
       html `StrAssert.shouldNotContain` "<style>"
 
@@ -418,6 +418,17 @@ spec = do
       html <- renderStaticPage Home En
       html `StrAssert.shouldContain` "data-keep-scroll"
       html `StrAssert.shouldContain` "__pohjola_keep_scroll"
+    it "cross-document View Transitions are flag-gated, and off means absent" do
+      -- Prototype (`App.Layout.ViewTransition`). The flag has to be a real
+      -- revert, not a comment-out: off must emit no rule at all, or a rolled
+      -- back deploy still changes how every navigation paints.
+      onHtml <- liftEffect (renderDocumentWith { linkedCss: false, liveReload: false, viewTransitions: true } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
+      onHtml `StrAssert.shouldContain` "@view-transition { navigation: auto; }"
+      onHtml `StrAssert.shouldContain` "view-transition-name: site-shell"
+      onHtml `StrAssert.shouldContain` "data-site-shell"
+      offHtml <- liftEffect (renderDocumentWith { linkedCss: false, liveReload: false, viewTransitions: false } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
+      offHtml `StrAssert.shouldNotContain` "@view-transition"
+      offHtml `StrAssert.shouldNotContain` "view-transition-name"
 
   describe "no external script src" do
     it "static pages only reference self-hosted scripts" do
@@ -449,7 +460,7 @@ spec = do
       html `StrAssert.shouldNotContain` ("async src=\"" <> ClientAsset.clientAssetPath <> "\"")
 
     it "dev chrome links CSS and turns live-reload on" do
-      html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: true } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
+      html <- liftEffect (renderDocumentWith { linkedCss: true, liveReload: true, viewTransitions: false } Nothing stubConfig.baseUrl "test-nonce-123" En Home (renderRoute Home En))
       html `StrAssert.shouldContain` "href=\"/css/styles.css\""
       html `StrAssert.shouldContain` "EventSource('/dev/live-reload')"
 
@@ -484,7 +495,7 @@ spec = do
 
   describe "the error document is a page of the site" do
     it "renders inside the shell, not as a bare string" do
-      html <- liftEffect (renderErrorPage { linkedCss: false, liveReload: false } "test-nonce-123" En 404)
+      html <- liftEffect (renderErrorPage { linkedCss: false, liveReload: false, viewTransitions: false } "test-nonce-123" En 404)
       html `StrAssert.shouldContain` "<!doctype html"
       html `StrAssert.shouldContain` "id=\"content\""
       html `StrAssert.shouldContain` "404"

@@ -71,12 +71,12 @@ renderRouteWithStatus
 renderRouteWithStatus baseUrl nonce lang route status =
   buildWithStatus baseUrl nonce lang route production [] (Just status) (Page.renderRoute route lang)
   where
-  production = { linkedCss: false, liveReload: false } :: Chrome
+  production = { linkedCss: false, liveReload: false, viewTransitions: false } :: Chrome
 
 -- | Production chrome: the one compiled stylesheet inlined, no live reload.
 render :: String -> String -> Lang -> Route -> JSX -> Effect String
 render baseUrl nonce lang route content =
-  build baseUrl nonce lang route { linkedCss: false, liveReload: false } [] content
+  build baseUrl nonce lang route { linkedCss: false, liveReload: false, viewTransitions: false } [] content
 
 buildWithStatus
   :: String
@@ -131,7 +131,7 @@ bannerFor status =
 -- | the spec pins both halves of the chrome record against the real document.
 devRender :: String -> String -> Lang -> Route -> JSX -> Effect String
 devRender baseUrl nonce lang route content =
-  build baseUrl nonce lang route { linkedCss: true, liveReload: true } [] content
+  build baseUrl nonce lang route { linkedCss: true, liveReload: true, viewTransitions: false } [] content
 
 prodRender :: String -> String -> Lang -> Route -> JSX -> Effect String
 prodRender = render

@@ -57,7 +57,7 @@ Migrate the server boundary from `node:http` to `Bun.serve` via a single, tamed 
     - `spaLink` includes an `@mouseenter="fetch($el.href, …)"` attribute for aggressive hover-prefetching, sending the `x-alpine-request` header so the response is a fragment. (Amended: this originally documented `fetch(this.href)`. `$el` is Alpine's element reference and is correct inside attribute expressions; `this` is not reliable there. `test/ContractSpec.purs` asserts `$el.href` and explicitly asserts the absence of `this.href`, so the ADR as originally written described something the test suite forbids. Further amended 2026-09-09: Alpine itself was replaced by Datastar, see ADR-015 — `spaLink`/`$el`/`x-alpine-request` are all historical at this point, kept here as the original record.)
 - **Structured Data**: `renderJsonLd` provides XSS-safe JSON-LD for data-backed routes to improve SEO and social sharing.
 - **Zero-Copy Statics**: Use `Bun.file()` and the `routes: { dir }` configuration for kernel-level static file serving.
-- **View Transitions**: Enabled via a single CSS rule: `@view-transition { navigation: auto; }`.
+- **View Transitions**: ~~Enabled via a single CSS rule: `@view-transition { navigation: auto; }`.~~ (Corrected 2026-12-04: this was **never true**. The rule appears nowhere in `css/`, `static/` or `src/` at any point, in either the Datastar or the Solid era — the statement described an intention, and the Consequences section then reported it as a shipped gain. A working, flag-gated implementation now exists in `src/App/Layout/ViewTransition.purs`, off by default pending a decision on the 180ms cross-fade; see ADR-025.)
 
 ## Consequences
 
