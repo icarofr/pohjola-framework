@@ -86,6 +86,9 @@ documentOptions input =
         -- build forever while the HTML moves on.
         <> [ Head.moduleScript ClientAsset.clientAssetPath ]
   , content: input.content
+  -- The language-switch scroll carry (see `App.Layout.LangScroll`). It only
+  -- acts when the link that was clicked carried `data-keep-scroll`, so an
+  -- ordinary navigation is untouched — the browser still owns that scroll.
   , scripts: []
   }
 

@@ -268,10 +268,16 @@ foreign import drawerCloseButton :: CloseProps -> JSX
 foreign import createDrawerHandle :: Effect DrawerHandle
 
 -- | One item in a menu radio group. `href` makes it a native anchor.
+-- |
+-- | `keepScroll` marks a navigation that is the *same view in another
+-- | language* rather than a new page, so the document swap carries the scroll
+-- | position across instead of jumping to the top. Only the language menu sets
+-- | it; see `App.Layout.LangScroll`.
 type RadioItem =
   { value :: String
   , label :: String
   , href :: String
+  , keepScroll :: Boolean
   }
 
 -- | A `MenuRadioGroup` of single-choice items. Build it with `renderMenu`'s

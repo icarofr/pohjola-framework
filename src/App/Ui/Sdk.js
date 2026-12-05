@@ -417,6 +417,12 @@ export const radioItems = (props) =>
             return props.itemClass;
           },
           value: item.value,
+          // `keepScroll` marks an item whose navigation is the *same view in
+          // another language*, not a new page (the Datastar router's
+          // `data-keep-scroll` contract, dropped in the Solid port). The marker
+          // is read back by `App.Layout.LangScroll`, which carries the scroll
+          // position across the document swap.
+          ...(item.keepScroll ? { "data-keep-scroll": "" } : {}),
           // The documented native-link escape hatch: `render` receives the
           // props to spread and the part's state, and returns an element. This
           // is what keeps each language item a real `<a href="/fr">`, so the
@@ -424,7 +430,12 @@ export const radioItems = (props) =>
           get render() {
             if (!item.href) return undefined;
             const choices = dynamic(() => "a", { static: true });
-            return (itemProps) => createComponent(choices, { ...itemProps, href: item.href });
+            return (itemProps) =>
+              createComponent(choices, {
+                ...itemProps,
+                href: item.href,
+                ...(item.keepScroll ? { "data-keep-scroll": "" } : {}),
+              });
           },
           get children() {
             return item.label;
