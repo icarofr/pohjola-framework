@@ -79,6 +79,15 @@ the history ownership ADR-021 removed.
   have it.
 - **`sessionStorage` is per-tab.** Correct here — this is one tab's scroll — but
   it means a locale switch that opens a new tab does not carry.
+- **The guarantee is scoped to scripting, and the scope is deliberate.** There
+  are two language paths. The ui-sdk menu carries `data-keep-scroll` and keeps
+  the position; the `<noscript>` anchors do not, so a reader with JavaScript off
+  lands at the top of the new locale. That is not an oversight in the markup but
+  a limit of the mechanism: the contract is a capture-phase listener, and there
+  is no listener without scripting. The no-JS path therefore promises something
+  narrower and older — *the other language is reachable* — which `nojs.spec.js`
+  asserts on the raw markup. Do not "fix" the missing marker by adding it there;
+  it would read as a guarantee the mechanism cannot keep.
 - **A stale marker would be invisible.** The script reads the URL back, so a
   marker on a link that does not navigate (e.g. the current language, which both
   forks list) is a harmless no-op rather than a jump.
