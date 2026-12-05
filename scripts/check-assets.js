@@ -17,6 +17,7 @@
 // fail loudly.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { ROOT, globSync, readText } from "./lib/repo.js";
 
 const ASSET_DIR = join(ROOT, "static/assets/js");
@@ -110,6 +111,39 @@ if (declared === null) {
         "the served page would 404 its client bundle under an immutable cache",
     );
   }
+}
+
+
+// The check above compares the pointer against the bundle on disk. That is not
+// enough on its own, because this target runs *after* `build`, and `build`
+// regenerates `ClientAsset.purs` in place. So the comparison is satisfied by
+// construction: a stale pointer gets overwritten with a fresh one and then
+// compared against itself. That is precisely how commit 0ec71992d shipped
+// naming a bundle no build produces -- `make check` was green on it.
+//
+// The property that actually matters: `ClientAsset.purs` is *committed*, so a
+// build must leave it unchanged. If building dirties a tracked file, the
+// committed value was stale and every deploy from that commit 404s its client
+// bundle. Comparing the working tree against HEAD is the only version of this
+// check that can fail for the right reason.
+const committed = spawnSync(
+  "git",
+  ["show", "HEAD:src/App/Layout/ClientAsset.purs"],
+  { cwd: ROOT, encoding: "utf8" },
+);
+if (committed.status === 0) {
+  if (committed.stdout !== clientAsset) {
+    failures.push(
+      "App.Layout.ClientAsset is stale in git: building it changes a tracked file, " +
+        "so the committed pointer names a bundle no build produces. " +
+        "Regenerate with make client and commit the result.",
+    );
+  }
+} else {
+  // Not a git checkout (tarball, Docker context), or a shallow clone without
+  // that path. Nothing to compare against, and guessing would be worse than
+  // skipping: the on-disk comparison above still ran.
+  console.log("not a git checkout; skipped the committed-pointer comparison");
 }
 
 if (failures.length > 0) {
