@@ -7,4 +7,4 @@
 module App.Layout.ClientAsset (clientAssetPath) where
 
 clientAssetPath :: String
-clientAssetPath = "/assets/js/client-404927fc5f.js"
+clientAssetPath = "/assets/js/client-8ee7ade326.js"
