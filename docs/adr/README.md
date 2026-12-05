@@ -30,7 +30,7 @@
 | [027](ADR-027-language-switch-keeps-scroll.md) | A locale switch keeps the scroll position | Accepted — `data-keep-scroll` on the language anchors plus `App.Layout.LangScroll`; restores the contract ADR-017 deleted, in all three repos. Index note: 026 is the ui-sdk component trees and is cited from `App.Ui.Sdk`, so this row comes after it in number but not in this table |
 ||||||| parent of d5f10db62 (proto(view-transitions): cross-document transitions behind a flag, off by default)
 =======
-| [025](ADR-025-cross-document-view-transitions.md) | Cross-document View Transitions, behind a flag | Proposed — `@view-transition { navigation: auto }` recovers navigation continuity without reintroducing a router; implemented in `App.Layout.ViewTransition`, **off by default** |
+| [025](ADR-025-cross-document-view-transitions.md) | Cross-document View Transitions, behind a flag | Accepted — `@view-transition { navigation: auto }` recovers navigation continuity without reintroducing a router; implemented in `App.Layout.ViewTransition`, **off by default**, enabled with `VIEW_TRANSITIONS=true` |
 >>>>>>> d5f10db62 (proto(view-transitions): cross-document transitions behind a flag, off by default)
 
 No ADR-016 here: that number is taken by an application-specific page-template

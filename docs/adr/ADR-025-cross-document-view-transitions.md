@@ -1,7 +1,7 @@
 # ADR-025: Cross-document View Transitions, behind a flag
 
-**Status:** Proposed — implemented, off by default, enabled per deployment with
-`VIEW_TRANSITIONS=true`.
+**Status:** Accepted — merged and deployed, **off by default**, enabled per
+deployment with `VIEW_TRANSITIONS=true`.
 
 ## Context
 
@@ -104,5 +104,5 @@ cover the document commit, not to be noticed.
 |---|---|
 | Reintroduce a client router | Reverses ADR-021 for a paint-level gain; costs a second rendering model and click interception. |
 | `rel=prefetch` at load | Measured and deleted before (ADR-007 amendment): fetches every route for a visitor who may click none. |
-| Do nothing | Defensible. This stays off by default until the 180ms cross-fade is judged in production; the ADR exists so the next person does not re-derive the trade. |
+| Do nothing | Defensible, and it is the current shipped state: off by default until the 180ms cross-fade is judged in a real deployment, which `VIEW_TRANSITIONS=true` now makes possible without a code change. The ADR exists so the next person does not re-derive the trade. |
 | Hardcode the flag in `Chrome` records | What the prototype did first. It makes "off by default" unfalsifiable and leaves no way to judge the effect where it matters, so the feature can only ever be evaluated by the people who can edit and rebuild it. |
