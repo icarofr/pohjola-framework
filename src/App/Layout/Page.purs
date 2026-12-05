@@ -42,6 +42,7 @@ import App.Form (FormStatus(..))
 import App.Form as Form
 import App.Layout.Document (documentHtml)
 import App.Layout.Head (Chrome, productionChrome)
+import App.Layout.LangScroll as LangScroll
 import App.Layout.Seo (documentOptions)
 import App.Layout.Shell (siteShell)
 import Data.Either (Either(..), either)
@@ -97,7 +98,7 @@ renderDocumentExtraHeadWith chrome status extraHead baseUrl nonce lang route con
             , content
             , nonce: Just nonce
             }
-        , scripts: []
+        , scripts: [ LangScroll.langScrollScript nonce ]
         }
     )
   where

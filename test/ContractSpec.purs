@@ -410,6 +410,14 @@ spec = do
         html `StrAssert.shouldNotContain` "rel=\"prefetch\""
         html `StrAssert.shouldNotContain` "data-prefetch"
         html `StrAssert.shouldNotContain` "\"prerender\""
+    it "language anchors carry the keep-scroll marker, nothing else does" do
+      -- The Datastar router's `data-keep-scroll` contract (ADR-027): a locale
+      -- swap is the same view in another language, so the shell carries the
+      -- scroll position across. The marker must appear on the language items
+      -- and nowhere else, and the script that reads it must ship.
+      html <- renderStaticPage Home En
+      html `StrAssert.shouldContain` "data-keep-scroll"
+      html `StrAssert.shouldContain` "__pohjola_keep_scroll"
 
   describe "no external script src" do
     it "static pages only reference self-hosted scripts" do

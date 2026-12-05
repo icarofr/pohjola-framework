@@ -373,9 +373,9 @@ themeMenu labels theme =
               , value: theme
               , onValueChange: \value -> Sdk.setThemePreference value
               , items:
-                  [ { value: "light", label: labels.themeLight, href: "" }
-                  , { value: "dark", label: labels.themeDark, href: "" }
-                  , { value: "system", label: labels.themeSystem, href: "" }
+                  [ { value: "light", label: labels.themeLight, href: "", keepScroll: false }
+                  , { value: "dark", label: labels.themeDark, href: "", keepScroll: false }
+                  , { value: "system", label: labels.themeSystem, href: "", keepScroll: false }
                   ]
               }
         ]
@@ -422,6 +422,7 @@ langMenu currentLang route labels =
                           { value: entry.tag
                           , label: entry.label
                           , href: routeUrl entry.lang route
+                          , keepScroll: true
                           }
                       )
                       (languageEntries labels)
