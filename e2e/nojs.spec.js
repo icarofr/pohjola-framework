@@ -64,7 +64,15 @@ test.describe("No-JS degradation", () => {
     // project cannot use `request` fixtures to navigate. The markup is the
     // artefact the claim is about either way.
     const markup = await (await request.get("/en")).text();
-    const noscript = markup.slice(markup.indexOf("<noscript"));
+    // Bound the slice at `</noscript>`. An unbounded slice runs to end of
+    // document, so an assertion on a locale the navbar also links to can never
+    // fail. Proven in the sibling copies by pointing one entry at the wrong
+    // locale: bounded, the check fails; unbounded, it passed.
+    const noscriptStart = markup.indexOf("<noscript");
+    const noscript = markup.slice(
+      noscriptStart,
+      markup.indexOf("</noscript>", noscriptStart),
+    );
     expect(noscript).toContain('href="/fr"');
     expect(noscript).toContain('href="/pt"');
 
