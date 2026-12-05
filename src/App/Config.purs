@@ -44,6 +44,15 @@ type Config =
   , secureCookies :: Boolean
   -- | `make dev` sets POHJOLA_DEV=1: link /css/styles.css and emit live-reload.
   , pohjolaDev :: Boolean
+  -- | Cross-document View Transitions (ADR-025). Opt-in via
+  -- | `VIEW_TRANSITIONS=true`, off otherwise, and deliberately *independent*
+  -- | of `pohjolaDev` -- "is this a dev server" and "should navigations
+  -- | cross-fade" are different questions, and the earlier source-level
+  -- | constant answered them together (that is, unanswerably in production).
+  -- |
+  -- | Fail-closed: an unparseable value warns and stays off, because the
+  -- | failure mode of a stray flag must never be a silent behaviour change.
+  , viewTransitions :: Boolean
   }
 
 -- | Load configuration from environment variables.
@@ -75,6 +84,8 @@ loadConfig = do
   databaseUrl <- getEnvMaybe "DATABASE_URL"
   insecureCookiesStr <- getEnvDefault "DEV_ALLOW_INSECURE_COOKIES" "false"
   pohjolaDevStr <- getEnvDefault "POHJOLA_DEV" "0"
+  viewTransitionsStr <- getEnvDefault "VIEW_TRANSITIONS" ""
+  viewTransitions <- parseBoolConfig "VIEW_TRANSITIONS" viewTransitionsStr false
 
   pure
     { port: port'
@@ -89,6 +100,7 @@ loadConfig = do
     , databaseUrl
     , secureCookies: insecureCookiesStr /= "true"
     , pohjolaDev: pohjolaDevStr == "1"
+    , viewTransitions
     }
 
 -- | Parse an env var as an EmailAddress, falling back to a known-valid default
@@ -115,6 +127,19 @@ parseIntConfig label value fallback =
     Nothing -> do
       log ("Warning: Invalid " <> label <> " env var, falling back to " <> show fallback)
       pure fallback
+
+-- | Parse a strictly-boolean env var. Unlike the Int and Email parsers there
+-- | is no "obvious" fallback to guess at, so anything that is not exactly
+-- | `true` or `false` warns and falls back to the safe value. A typo must not
+-- | silently enable a behaviour: `VIEW_TRANSITIONS=yes` reads as off, loudly.
+parseBoolConfig :: String -> String -> Boolean -> Effect Boolean
+parseBoolConfig label value fallback = case toLower value of
+  "true" -> pure true
+  "false" -> pure false
+  "" -> pure fallback
+  _ -> do
+    log ("Warning: " <> label <> " must be \"true\" or \"false\", got \"" <> value <> "\", falling back to " <> show fallback)
+    pure fallback
 
 -- | Remove trailing slash from URL so `baseUrl <> routeUrl ...` never doubles it.
 stripTrailingSlash :: String -> String

@@ -23,7 +23,7 @@ import Test.Spec.Assertions.String (shouldContain, shouldNotContain)
 document :: Lang -> Aff String
 document lang =
   liftEffect
-    ( renderDocumentWith { linkedCss: false, liveReload: false } Nothing
+    ( renderDocumentWith { linkedCss: false, liveReload: false, viewTransitions: false } Nothing
         "https://example.com"
         "test-nonce-123"
         lang

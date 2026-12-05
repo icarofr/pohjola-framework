@@ -18,7 +18,7 @@ import App.Error (AppError(..))
 import App.Form (FormStatus, parseFormStatus)
 import App.Migration (migrate, renderMigrationError)
 import App.Page (pageRenderer)
-import App.Layout.Head (chromeFor)
+import App.Layout.Head (chromeForConfig)
 import App.Layout.Page (renderDocumentWith, renderErrorPage)
 import App.Logger as Log
 import App.Server as Server
@@ -68,7 +68,7 @@ handleGet cfg cache nonce headers query path = case path of
 -- | gone with the retired transport (ADR-017).
 routeMiss404 :: Config -> String -> Lang -> Aff Server.Response
 routeMiss404 cfg nonce lang = do
-  body <- liftEffect (renderErrorPage (chromeFor cfg.pohjolaDev) nonce lang 404)
+  body <- liftEffect (renderErrorPage (chromeForConfig cfg) nonce lang 404)
   pure $ Server.htmlErrorResponse body [] (Server.errorStatusCode 404)
 
 -- | Best-effort language for a route-miss 404: the path's leading segment
@@ -111,7 +111,7 @@ htmlOk statusful hdrs body =
 
 fullPage :: RequestCtx -> Maybe FormStatus -> JSX -> Aff Server.Response
 fullPage ctx status html = do
-  body <- liftEffect (renderDocumentWith (chromeFor ctx.cfg.pohjolaDev) status ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route html)
+  body <- liftEffect (renderDocumentWith (chromeForConfig ctx.cfg) status ctx.cfg.baseUrl ctx.nonce ctx.lang ctx.route html)
   pure $ htmlOk (isJust status) [ varyHeader ] body
 
 -- | Log a page-render failure. Shared by both error paths so the log shape
@@ -126,7 +126,7 @@ logRenderFailure ctx err =
 failurePage :: RequestCtx -> AppError -> Aff Server.Response
 failurePage ctx err = do
   logRenderFailure ctx err
-  body <- liftEffect (renderErrorPage (chromeFor ctx.cfg.pohjolaDev) ctx.nonce ctx.lang (errorStatus err))
+  body <- liftEffect (renderErrorPage (chromeForConfig ctx.cfg) ctx.nonce ctx.lang (errorStatus err))
   pure $ Server.htmlErrorResponse body [ varyHeader ] (Server.errorStatusCode (errorStatus err))
 
 -- | Serve a route.

@@ -17,6 +17,7 @@ import App.Layout.Head as Head
 import App.Layout.Prefetch as Prefetch
 import App.Layout.Head (SeoInput)
 import App.Layout.Styles (stylesCss)
+import App.Layout.ViewTransition as ViewTransition
 import Data.Content (siteInfo)
 import Data.I18n (Lang(..), htmlLang)
 import Data.Maybe (Maybe(..))
@@ -50,7 +51,7 @@ documentOptions
      , nonce :: String
      , lang :: Lang
      , route :: Route
-     , chrome :: { linkedCss :: Boolean, liveReload :: Boolean }
+     , chrome :: { linkedCss :: Boolean, liveReload :: Boolean, viewTransitions :: Boolean }
      , css :: String
      , content :: JSX
      , head :: Array JSX
@@ -78,6 +79,10 @@ documentOptions input =
         -- click finds it already in flight. It does not intercept the click;
         -- navigation stays the browser's.
         <> [ Prefetch.speculationRulesScript input.nonce ]
+        -- Cross-document View Transitions (ADR-025). Empty when the flag is
+        -- off, so the document keeps its current bytes in that case. The flag
+        -- comes from `VIEW_TRANSITIONS` via `chromeForConfig`.
+        <> ViewTransition.viewTransitionHead input.chrome.viewTransitions
         -- The hydration entry, in the head and deferred. It must NOT be in the
         -- body: `Web.hydrate` adopts the children of `<body>`, so a script
         -- there would be one child more than the client tree renders.

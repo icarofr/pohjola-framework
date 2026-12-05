@@ -50,8 +50,10 @@ module App.Cli.ExportStatic (main) where
 import Prelude
 
 import App.Bun (randomBase64, writeTextFile, getArgs)
-import App.Config (Config)
-import App.Layout.Page (renderDocumentExtraHead)
+import App.Config (Config, parseBoolConfig)
+import App.Env (getEnvDefault)
+import App.Layout.Head (Chrome, chromeForConfig)
+import App.Layout.Page (renderDocumentExtraHeadWith)
 import App.Page (pageRenderer)
 import App.Server (cspWithNonce)
 import App.Sitemap (renderRobots, renderSitemap)
@@ -72,6 +74,15 @@ import Solid.JSX (JSX)
 import Solid.JSX as JSX
 
 type CliArgs = { baseUrl :: String, outDir :: String, domain :: Maybe String }
+
+-- | Which chrome exported documents use.
+-- |
+-- | The static export has no dev server, so the only axis that varies is the
+-- | View Transitions flag -- and it reads the *same* `VIEW_TRANSITIONS` env var
+-- | and the *same* parser as the live server. Two mechanisms for one flag is
+-- | how a static build and a server end up disagreeing about what is shipped.
+exportChrome :: Boolean -> Chrome
+exportChrome = chromeForConfig <<< { pohjolaDev: false, viewTransitions: _ }
 
 defaultBaseUrl :: String
 defaultBaseUrl = "https://example.github.io"
@@ -113,6 +124,9 @@ stubConfig =
   , databaseUrl: Nothing
   , secureCookies: true
   , pohjolaDev: false
+  -- The static export reads `VIEW_TRANSITIONS` itself (see `runExportStatic`);
+  -- this stub exists only to satisfy `pageRenderer`'s unused parameter.
+  , viewTransitions: false
   }
 
 -- | The CSP `<meta>` tag itself, composed as `JSX` -- a static file has no
@@ -133,15 +147,24 @@ cspMetaTag nonce =
 routeFilePath :: String -> Lang -> Route -> String
 routeFilePath outDir lang route = outDir <> routeUrl lang route <> "/index.html"
 
-exportPage :: String -> String -> String -> Lang -> Route -> Aff Unit
-exportPage baseUrl outDir nonce lang route = do
+exportPage :: Boolean -> String -> String -> String -> Lang -> Route -> Aff Unit
+exportPage viewTransitionsOn baseUrl outDir nonce lang route = do
   result <- pageRenderer stubConfig { status: Nothing } route lang
   case result of
     Left err ->
       liftEffect $ Console.error ("✘ " <> routeUrl lang route <> ": " <> show err)
     Right html -> do
       document <- liftEffect
-        (renderDocumentExtraHead (cspMetaTag nonce) baseUrl nonce lang route html)
+        ( renderDocumentExtraHeadWith
+            (exportChrome viewTransitionsOn)
+            Nothing
+            (cspMetaTag nonce)
+            baseUrl
+            nonce
+            lang
+            route
+            html
+        )
       writeOrLog (routeFilePath outDir lang route) document
 
 -- | Client-side redirect to the default language's home page -- `Route`
@@ -154,9 +177,19 @@ exportPage baseUrl outDir nonce lang route = do
 -- | skeleton: this used to bypass every document-shell seam entirely,
 -- | which is exactly why it was the one exported page with no `lang`
 -- | attribute and no CSP meta tag at all.
-rootRedirectHtml :: String -> String -> Aff String
-rootRedirectHtml baseUrl nonce = do
-  liftEffect (renderDocumentExtraHead (JSX.fragment []) baseUrl nonce defaultLang Home bodyContent)
+rootRedirectHtml :: Boolean -> String -> String -> Aff String
+rootRedirectHtml viewTransitionsOn baseUrl nonce = do
+  liftEffect
+    ( renderDocumentExtraHeadWith
+        (exportChrome viewTransitionsOn)
+        Nothing
+        (JSX.fragment [])
+        baseUrl
+        nonce
+        defaultLang
+        Home
+        bodyContent
+    )
   where
   target = routeUrl defaultLang Home
   bodyContent =
@@ -178,10 +211,14 @@ runExportStatic = do
   argsList <- liftEffect getArgs
   let cli = parseCliArgs argsList
   nonce <- liftEffect $ randomBase64 18
+  -- One read, shared by every exported page: the flag cannot be on for
+  -- /en/about and off for the root redirect.
+  viewTransitionsRaw <- liftEffect $ getEnvDefault "VIEW_TRANSITIONS" ""
+  viewTransitionsOn <- liftEffect $ parseBoolConfig "VIEW_TRANSITIONS" viewTransitionsRaw false
   for_ allLangs \lang ->
     for_ staticRoutes \route ->
-      exportPage cli.baseUrl cli.outDir nonce lang route
-  redirect <- rootRedirectHtml cli.baseUrl nonce
+      exportPage viewTransitionsOn cli.baseUrl cli.outDir nonce lang route
+  redirect <- rootRedirectHtml viewTransitionsOn cli.baseUrl nonce
   writeOrLog (cli.outDir <> "/index.html") redirect
   writeOrLog (cli.outDir <> "/robots.txt") (renderRobots cli.baseUrl)
   writeOrLog (cli.outDir <> "/sitemap.xml") (renderSitemap cli.baseUrl)
