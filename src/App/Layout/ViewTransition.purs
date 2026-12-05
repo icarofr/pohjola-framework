@@ -33,7 +33,9 @@
 -- |
 -- | `Chrome.viewTransitions` decides whether this block is emitted at all. Off
 -- | leaves no rule, no name and no behaviour in the document — flipping the
--- | flag is a real revert, not a comment-out.
+-- | flag is a real revert, not a comment-out. That boolean comes from
+-- | `VIEW_TRANSITIONS` (`App.Config`), independently of `POHJOLA_DEV`, so a
+-- | production deployment can turn it on without a code change.
 module App.Layout.ViewTransition
   ( viewTransitionHead
   , viewTransitionCss

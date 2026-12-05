@@ -1,7 +1,7 @@
 # ADR-025: Cross-document View Transitions, behind a flag
 
-**Status:** Proposed — implemented on `proto/cross-document-view-transitions`,
-flag off by default.
+**Status:** Proposed — implemented, off by default, enabled per deployment with
+`VIEW_TRANSITIONS=true`.
 
 ## Context
 
@@ -27,11 +27,32 @@ performing. Nothing is intercepted: the click is a real request, the browser
 replaces the document, and the transition is a paint-level decoration applied
 afterwards.
 
-It is implemented behind `Chrome.viewTransitions`
-(`src/App/Layout/ViewTransition.purs`), **off by default**. The flag gates
-emission of both the ruleset and the header's `data-site-shell` name, so
-flipping it off is a real revert rather than a comment-out — asserted in
-`test/ContractSpec.purs`.
+It is implemented behind `VIEW_TRANSITIONS` (`src/App/Layout/ViewTransition.purs`),
+**off by default**. The flag gates emission of both the ruleset and the header's
+`data-site-shell` name, so flipping it off is a real revert rather than a
+comment-out — asserted in `test/ContractSpec.purs`.
+
+### The flag is configuration, not a source constant
+
+The first prototype hardcoded the flag as `false` in both `productionChrome` and
+`devChrome`, reachable only by editing source and rebuilding. That made the
+"off by default" claim trivially true and the "on" path untestable in the place
+that mattered: a deployment. `chromeFor` took a single Boolean (dev or not),
+conflating two independent questions — *is this a development server* and
+*should navigations cross-fade* — with the result that no production process
+could ever obtain a `Chrome` with the flag on.
+
+`VIEW_TRANSITIONS=true` now answers the second question on the live server, on
+the error pages, and in the static export, through one parser and one
+constructor (`chromeForConfig`). It is deliberately orthogonal to
+`POHJOLA_DEV`: live-reload stays a development affordance and is not reachable
+through an environment variable, while the transition flag does not require a
+dev server to test. Parsing is **fail-closed** — `1`, `yes`, and `on` are
+plausible things to type, and all of them warn and stay off, because the failure
+mode of a stray flag must not be a silent change to how every page paints.
+`test/ViewTransitionsSpec.purs` pins the combination that used to be impossible
+(`pohjolaDev: false`, `viewTransitions: true`) and the parser's fail-closed
+behaviour.
 
 ### The sticky shell is named, the content is not
 
@@ -57,6 +78,11 @@ cover the document commit, not to be noticed.
   covers the swap.
 - **A real revert path.** The flag is off, tested in both states, and costs
   nothing when off.
+- **A deployment can turn it on.** `VIEW_TRANSITIONS=true` covers the live
+  server, error pages, and the static export through one parser, so "evaluate
+  this in production" is a configuration change rather than a code change. The
+  static export reads the same variable, so a prerendered host and a server
+  cannot disagree about what is shipped.
 - **Zero JS.** Two Head events (`pageswap`, `pagereveal`) are observed but no
   client code is shipped for it.
 
@@ -79,3 +105,4 @@ cover the document commit, not to be noticed.
 | Reintroduce a client router | Reverses ADR-021 for a paint-level gain; costs a second rendering model and click interception. |
 | `rel=prefetch` at load | Measured and deleted before (ADR-007 amendment): fetches every route for a visitor who may click none. |
 | Do nothing | Defensible. This stays off by default until the 180ms cross-fade is judged in production; the ADR exists so the next person does not re-derive the trade. |
+| Hardcode the flag in `Chrome` records | What the prototype did first. It makes "off by default" unfalsifiable and leaves no way to judge the effect where it matters, so the feature can only ever be evaluated by the people who can edit and rebuild it. |

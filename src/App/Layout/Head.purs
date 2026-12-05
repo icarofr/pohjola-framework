@@ -12,6 +12,7 @@ module App.Layout.Head
   , devChrome
   , productionChrome
   , chromeFor
+  , chromeForConfig
   , SeoInput
   , headMeta
   , seoHead
@@ -49,7 +50,9 @@ import Solid.JSX (JSX, fragment, text)
 type Chrome =
   { linkedCss :: Boolean
   , liveReload :: Boolean
-  -- | Cross-document View Transitions (prototype). See `App.Layout.ViewTransition`.
+  -- | Cross-document View Transitions (ADR-025). Set from `VIEW_TRANSITIONS`
+  -- | via `chromeForConfig`; never from `pohjolaDev`. See
+  -- | `App.Layout.ViewTransition`.
   , viewTransitions :: Boolean
   }
 
@@ -62,6 +65,21 @@ devChrome = { linkedCss: true, liveReload: true, viewTransitions: false }
 chromeFor :: Boolean -> Chrome
 chromeFor true = devChrome
 chromeFor false = productionChrome
+
+-- | The chrome a served document should actually use.
+-- |
+-- | `chromeFor` predates the View Transitions flag and can only express the
+-- | dev/prod axis, which is why the flag used to be unreachable in production:
+-- | the only Chrome value a deploy could get was `productionChrome`, whose
+-- | `viewTransitions` is hardcoded `false`. This composes the two independent
+-- | axes instead of conflating them, so `VIEW_TRANSITIONS=true` on a real
+-- | deployment means what it says.
+-- |
+-- | Live-reload stays dev-only on purpose: it is a development affordance, not
+-- | a deployment choice, and must not become reachable through an env var.
+chromeForConfig :: forall r. { pohjolaDev :: Boolean, viewTransitions :: Boolean | r } -> Chrome
+chromeForConfig cfg =
+  (chromeFor cfg.pohjolaDev) { viewTransitions = cfg.viewTransitions }
 
 -- | Describes the page without depending on `Lang` or `Route`.
 type SeoInput =

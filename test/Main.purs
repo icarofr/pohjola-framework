@@ -27,6 +27,7 @@ import Test.TemplateContractSpec as TemplateContractSpec
 import Test.Ui.TextToneSpec as TextToneSpec
 import Test.UsersSpec as UsersSpec
 import Test.View.ViewSpec as ViewSpec
+import Test.ViewTransitionsSpec as ViewTransitionsSpec
 import Test.Spec.Reporter (consoleReporter)
 import Test.Spec.Runner.Node (runSpecAndExitProcess)
 
@@ -46,5 +47,6 @@ main = runSpecAndExitProcess [ consoleReporter ] do
   LangDetectSpec.spec
   LoggerSpec.spec
   RateLimitSpec.spec
+  ViewTransitionsSpec.spec
   ServerSpec.spec
   UsersSpec.spec

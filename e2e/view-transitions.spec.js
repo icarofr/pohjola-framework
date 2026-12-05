@@ -2,19 +2,26 @@ import { test, expect } from "@playwright/test";
 
 // Cross-document View Transitions, measured in a real browser.
 //
-// The flag is `false` in both `productionChrome` and `devChrome`, and the e2e
-// harness runs `make run` (production chrome), so under the normal suite every
-// test here skips: the served markup genuinely has no `@view-transition`.
-// That absence is already pinned by `ContractSpec` — "cross-document View
-// Transitions are flag-gated, and off means absent". What is left, and what
-// these tests exist for, is the other half of the contract that no string
-// assertion can reach: that the reduced-motion override is a real revert
-// rather than a shorter animation, that motion-allowed navigation really does
-// start a transition, and that the header is a named transition group instead
-// of part of the cross-fade. Run them with the flag on plus `POHJOLA_DEV=1`.
+// The flag is a deployment lever: `VIEW_TRANSITIONS=true` (ADR-025). The e2e
+// harness runs `make run` with the flag unset, so under the normal suite every
+// test here skips — the served markup genuinely has no `@view-transition`.
+// That absence is pinned in `ContractSpec` ("flag-gated, and off means
+// absent") and in `ViewTransitionsSpec` (config reachability, fail-closed
+// parsing). What is left, and what these tests exist for, is the half no
+// string assertion can reach: that the reduced-motion override is a real
+// revert rather than a shorter animation, that motion-allowed navigation
+// really does start a transition, and that the header is a named transition
+// group instead of part of the cross-fade.
 //
-// Each assertion here was proven to fail by removing the behaviour it names;
-// a spec for a dormant flag that cannot fail is worse than no spec.
+// To run them for real, no source edit required:
+//
+//   make build bundle
+//   VIEW_TRANSITIONS=true PORT=4131 bun dist-server/server.js &
+//   E2E_USE_RUNNING=1 BASE_URL=http://127.0.0.1:4131 PORT=4131 \
+//     npx playwright test e2e/view-transitions.spec.js
+//
+// Each assertion was proven to fail by removing the behaviour it names; a spec
+// for a dormant flag that cannot fail is worse than no spec.
 
 const CSS_HAS = "@view-transition { navigation: auto; }";
 

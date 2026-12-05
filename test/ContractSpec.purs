@@ -86,6 +86,7 @@ stubConfig =
   , databaseUrl: Nothing
   , secureCookies: true
   , pohjolaDev: false
+  , viewTransitions: false
   }
 
 testEmail :: String -> EmailAddress

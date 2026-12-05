@@ -79,8 +79,9 @@ documentOptions input =
         -- click finds it already in flight. It does not intercept the click;
         -- navigation stays the browser's.
         <> [ Prefetch.speculationRulesScript input.nonce ]
-        -- Cross-document View Transitions (prototype). Empty when the flag is
-        -- off, so the document keeps its current bytes in that case.
+        -- Cross-document View Transitions (ADR-025). Empty when the flag is
+        -- off, so the document keeps its current bytes in that case. The flag
+        -- comes from `VIEW_TRANSITIONS` via `chromeForConfig`.
         <> ViewTransition.viewTransitionHead input.chrome.viewTransitions
         -- The hydration entry, in the head and deferred. It must NOT be in the
         -- body: `Web.hydrate` adopts the children of `<body>`, so a script
