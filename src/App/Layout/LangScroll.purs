@@ -34,6 +34,11 @@
 -- | `overflow-anchor` and friends only stop the browser *adjusting* a scroll; it
 -- | cannot re-apply a position it has never seen. This is one `scrollTo` on
 -- | load, and nothing else.
+-- | ## Contract
+-- |
+-- | The marker and the key are compile-time constants, and `ContractSpec`
+-- | asserts both reach the document, so the reader and the writer cannot drift
+-- | apart silently. The rationale is ADR-027.
 module App.Layout.LangScroll
   ( langScrollScript
   , langScrollBody
