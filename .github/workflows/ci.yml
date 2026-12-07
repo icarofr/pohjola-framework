@@ -43,13 +43,6 @@ jobs:
       - name: Gate (unsafe fns, FFI, HTML escape hatch) + build
         run: make ci-equivalent
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: |
-            dist/
-            dist-server/
 
   test:
     name: Unit + Property Tests (Bun)
@@ -114,9 +107,3 @@ jobs:
       - name: Run Playwright tests
         run: bun run test:e2e
 
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-report
-          path: playwright-report/
