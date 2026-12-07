@@ -49,11 +49,17 @@ format:
 format-check:
 	$(BUN) x purs-tidy check 'src/**/*.purs' 'test/**/*.purs'
 
-## gate: structural policy checks (Policy.Contract via Test.Gate)
+## gate: structural policy checks (Policy.Contract via Test.Gate) + canaries.
+## policy-canary/ holds violations planted at runtime by Test.Policy.Canary to
+## prove each scanner still fires. It sits outside every glob the real gate
+## scans, so it must never exist during a real scan — hence the cleanup either
+## side of the run, including on failure.
 .PHONY: gate
 gate:
+	rm -rf policy-canary
 	$(SPAGO) build --pure
-	$(BUN) -e "import { main } from './output/Test.Gate/index.js'; main()"
+	$(BUN) -e "import { main } from './output/Test.Gate/index.js'; main()"; \
+	  status=$$?; rm -rf policy-canary; exit $$status
 
 ## generator-policy: validate the canonical generator and App.Ui boundary
 .PHONY: generator-policy design-policy
@@ -99,19 +105,22 @@ ASSETS_DIR := static/assets/js
 # @main ref: two fetches of the same @main-labeled build produced different
 # bytes during evaluation, so a floating ref isn't safe to redeploy from.
 DATASTAR_COMMIT := ab49c217c3d17578f262e7356b84808e892667dc
+SPLIDE_VERSION := 4.1.4
 
-## assets: download the pinned Datastar build into static/assets/js/
+## assets: download pinned Datastar + Splide into static/assets/js/
 .PHONY: assets
 assets:
 	mkdir -p $(ASSETS_DIR)
 	curl -fsSL "https://cdn.jsdelivr.net/gh/starfederation/datastar@$(DATASTAR_COMMIT)/bundles/datastar.js" -o $(ASSETS_DIR)/datastar.js
-	@echo "Datastar (commit $(DATASTAR_COMMIT)) downloaded to $(ASSETS_DIR)/"
+	curl -fsSL "https://cdn.jsdelivr.net/npm/@splidejs/splide@$(SPLIDE_VERSION)/dist/js/splide.min.js" -o $(ASSETS_DIR)/splide.min.js
+	curl -fsSL "https://cdn.jsdelivr.net/npm/@splidejs/splide@$(SPLIDE_VERSION)/dist/css/splide-core.min.css" -o css/splide-core.min.css
+	@echo "Datastar (commit $(DATASTAR_COMMIT)) and Splide $(SPLIDE_VERSION) downloaded to $(ASSETS_DIR)/"
 
-## assets-check: verify assets against SHA256SUMS (no download)
+## assets-check: verify vendored JS against SHA256SUMS (no download)
 .PHONY: assets-check
 assets-check:
-	@echo "Verifying Datastar asset..."
-	@shasum -a 256 static/assets/js/datastar.js | grep -qF "$$(grep datastar.js static/assets/SHA256SUMS)" && echo "Asset verification OK" || (echo "Asset checksum MISMATCH" && exit 1)
+	@echo "Verifying vendored JS assets..."
+	@shasum -a 256 -c static/assets/SHA256SUMS
 
 # ==================================================================================== #
 # DEVELOPMENT
@@ -140,13 +149,6 @@ css-watch:
 	mkdir -p $(DIST_DIR)/css
 	$(BUN) x @tailwindcss/cli -i css/input.css -o $(DIST_DIR)/css/styles.css --watch
 
-## client-protocol: compile App.Datastar.Protocol to browser JS and embed it
-## (src/App/Layout/CompiledProtocol.purs) — same embed-at-build-time pattern
-## as `css`, for the shell-router's compiled (not hand-typed) parsing logic.
-.PHONY: client-protocol
-client-protocol:
-	$(BUN) scripts/embed-client-protocol.js
-
 # ==================================================================================== #
 # BUILD
 # ==================================================================================== #
@@ -160,16 +162,16 @@ bundle:
 
 ## build: production build (bundle JS + Tailwind + static assets)
 .PHONY: build
-build: css client-protocol bundle
+build: css bundle
 	# Copy static assets to dist directory
-	cp -r static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
+	cp -r static/assets static/images static/fonts $(DIST_DIR)/ 2>/dev/null || true
 	# Ensure favicon is copied 
 	cp static/favicon.svg $(DIST_DIR)/ 2>/dev/null || true
 
 ## sync-static: sync static assets to dist (for development)
 .PHONY: sync-static
 sync-static:
-	cp -r static/assets static/images $(DIST_DIR)/ 2>/dev/null || true
+	cp -r static/assets static/images static/fonts $(DIST_DIR)/ 2>/dev/null || true
 	cp static/favicon.svg $(DIST_DIR)/ 2>/dev/null || true
 
 # ==================================================================================== #
@@ -275,12 +277,12 @@ gen-sql:
 ## server origin, exported with its own default -- reusing it here would
 ## silently shadow this target's own default with the dev server's.)
 .PHONY: export-static
-export-static: css client-protocol
+export-static: css
 	rm -rf $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))
 	$(SPAGO) build --quiet
 	$(BUN) --eval "import('./output/App.Cli.ExportStatic/index.js').then(m => m.main())" -- $${PAGES_URL:+"--base-url=$(PAGES_URL)"} $${DOMAIN:+"--domain=$(DOMAIN)"} $${OUT:+"--out=$(OUT)"}
 	@mkdir -p $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))
-	@cp -r static/assets static/images $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
+	@cp -r static/assets static/images static/fonts $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
 	@cp static/favicon.svg $(if $(OUT),$(OUT),$(STATIC_EXPORT_DIR))/ 2>/dev/null || true
 
 # ==================================================================================== #
